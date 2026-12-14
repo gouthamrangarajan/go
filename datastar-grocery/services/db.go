@@ -13,20 +13,21 @@ import (
 	"golang.org/x/exp/slices"
 )
 
-var dbPool *sql.DB
+type DBService struct {
+	dbPool *sql.DB
+}
 
-func InitDB() {
+func NewDBService() *DBService {
 	dbUrl := os.Getenv("TURSO_DATABASE_URL")
 	authToken := os.Getenv("TURSO_AUTH_TOKEN")
 	url := fmt.Sprintf("%v?authToken=%v", dbUrl, authToken)
 
-	var err error
-	dbPool, err = sql.Open("libsql", url)
+	dbPool, err := sql.Open("libsql", url)
 	if err != nil {
 		log.Fatalf("Critical: Could not open DB connection: %v", err)
 	}
 
-	// NEW: Verify the connection is actually working
+	// Verify the connection is actually working
 	err = dbPool.Ping()
 	if err != nil {
 		log.Fatalf("Critical: Could not connect to Turso (Ping failed): %v", err)
@@ -34,9 +35,11 @@ func InitDB() {
 
 	dbPool.SetMaxOpenConns(25)
 	dbPool.SetMaxIdleConns(10)
+
+	return &DBService{dbPool: dbPool}
 }
 
-func GetGroceryList(dbUrl string, authToken string, sort string) []models.Grocery {
+func (d *DBService) GetGroceryList(sort string) []models.Grocery {
 	sort = strings.Trim(strings.ToUpper(sort), "")
 	if !slices.Contains([]string{"ASC", "DESC"}, sort) {
 		sort = " ORDER BY id DESC"
@@ -46,7 +49,7 @@ func GetGroceryList(dbUrl string, authToken string, sort string) []models.Grocer
 
 	var data []models.Grocery = []models.Grocery{}
 	query := "SELECT id,description,quantity,completed FROM grocery WHERE active = true" + sort
-	rows, err := dbPool.Query(query)
+	rows, err := d.dbPool.Query(query)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to execute query: %v\n", err)
 		return data
@@ -69,13 +72,14 @@ func GetGroceryList(dbUrl string, authToken string, sort string) []models.Grocer
 	return data
 }
 
-func GetGroceryListViaChannel(databaseUrl string, authToken string, sort string, channel chan<- []models.Grocery) {
-	channel <- GetGroceryList(databaseUrl, authToken, sort)
+func (d *DBService) GetGroceryListViaChannel(sort string, channel chan<- []models.Grocery) {
+	defer close(channel)
+	channel <- d.GetGroceryList(sort)
 }
 
-func GetGroceryListItem(dbUrl string, authToken string, id int) models.Grocery {
+func (d *DBService) GetGroceryListItem(dbUrl string, authToken string, id int) models.Grocery {
 	var data models.Grocery = models.Grocery{}
-	rows, err := dbPool.Query("SELECT id,description,quantity,completed FROM grocery WHERE active = true AND id = ?", id)
+	rows, err := d.dbPool.Query("SELECT id,description,quantity,completed FROM grocery WHERE active = true AND id = ?", id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to execute query: %v\n", err)
 		return data
@@ -98,12 +102,13 @@ func GetGroceryListItem(dbUrl string, authToken string, id int) models.Grocery {
 	return data
 }
 
-func GetGroceryListItemViaChannel(databaseUrl string, authToken string, id int, channel chan<- models.Grocery) {
-	channel <- GetGroceryListItem(databaseUrl, authToken, id)
+func (d *DBService) GetGroceryListItemViaChannel(databaseUrl string, authToken string, id int, channel chan<- models.Grocery) {
+	defer close(channel)
+	channel <- d.GetGroceryListItem(databaseUrl, authToken, id)
 }
 
-func InsertGroceryItem(dbUrl string, authToken string, description string, quantity int) int {
-	result, err := dbPool.Exec("INSERT INTO grocery (description, quantity) VALUES (?, ?)", description, quantity)
+func (d *DBService) InsertGroceryItem(dbUrl string, authToken string, description string, quantity int) int {
+	result, err := d.dbPool.Exec("INSERT INTO grocery (description, quantity) VALUES (?, ?)", description, quantity)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to execute query: %v\n", err)
 		return 0
@@ -116,12 +121,13 @@ func InsertGroceryItem(dbUrl string, authToken string, description string, quant
 	return int(newId)
 }
 
-func InsertGroceryItemViaChannel(databaseUrl string, authToken string, name string, quantity int, channel chan<- int) {
-	channel <- InsertGroceryItem(databaseUrl, authToken, name, quantity)
+func (d *DBService) InsertGroceryItemViaChannel(databaseUrl string, authToken string, name string, quantity int, channel chan<- int) {
+	defer close(channel)
+	channel <- d.InsertGroceryItem(databaseUrl, authToken, name, quantity)
 }
 
-func DeleteGroceryItem(dbUrl string, authToken string, id int) int {
-	result, err := dbPool.Exec("UPDATE grocery SET active = false WHERE id = ?", id)
+func (d *DBService) DeleteGroceryItem(dbUrl string, authToken string, id int) int {
+	result, err := d.dbPool.Exec("UPDATE grocery SET active = false WHERE id = ?", id)
 	// result, err := db.Exec("DELETE FROM grocery WHERE id = ?", id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to execute query: %v\n", err)
@@ -135,12 +141,13 @@ func DeleteGroceryItem(dbUrl string, authToken string, id int) int {
 	return int(rowsAffected)
 }
 
-func DeleteGroceryItemViaChannel(databaseUrl string, authToken string, id int, channel chan<- int) {
-	channel <- DeleteGroceryItem(databaseUrl, authToken, id)
+func (d *DBService) DeleteGroceryItemViaChannel(databaseUrl string, authToken string, id int, channel chan<- int) {
+	defer close(channel)
+	channel <- d.DeleteGroceryItem(databaseUrl, authToken, id)
 }
 
-func UpdateQuantityGroceryItem(dbUrl string, authToken string, id int, quantity int) int {
-	result, err := dbPool.Exec("UPDATE grocery SET quantity = ? WHERE id = ?", quantity, id)
+func (d *DBService) UpdateQuantityGroceryItem(dbUrl string, authToken string, id int, quantity int) int {
+	result, err := d.dbPool.Exec("UPDATE grocery SET quantity = ? WHERE id = ?", quantity, id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to execute query: %v\n", err)
 		return 0
@@ -153,12 +160,13 @@ func UpdateQuantityGroceryItem(dbUrl string, authToken string, id int, quantity 
 	return int(rowsAffected)
 }
 
-func UpdateQuantityGroceryItemViaChannel(databaseUrl string, authToken string, id int, quantity int, channel chan<- int) {
-	channel <- UpdateQuantityGroceryItem(databaseUrl, authToken, id, quantity)
+func (d *DBService) UpdateQuantityGroceryItemViaChannel(databaseUrl string, authToken string, id int, quantity int, channel chan<- int) {
+	defer close(channel)
+	channel <- d.UpdateQuantityGroceryItem(databaseUrl, authToken, id, quantity)
 }
 
-func UpdateCompletedFieldGroceryItem(dbUrl string, authToken string, id int, completed bool) int {
-	result, err := dbPool.Exec("UPDATE grocery SET completed = ? WHERE id = ?", completed, id)
+func (d *DBService) UpdateCompletedFieldGroceryItem(dbUrl string, authToken string, id int, completed bool) int {
+	result, err := d.dbPool.Exec("UPDATE grocery SET completed = ? WHERE id = ?", completed, id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to execute query: %v\n", err)
 		return 0
@@ -171,6 +179,7 @@ func UpdateCompletedFieldGroceryItem(dbUrl string, authToken string, id int, com
 	return int(rowsAffected)
 }
 
-func UpdateCompletedFieldGroceryItemViaChannel(databaseUrl string, authToken string, id int, completed bool, channel chan<- int) {
-	channel <- UpdateCompletedFieldGroceryItem(databaseUrl, authToken, id, completed)
+func (d *DBService) UpdateCompletedFieldGroceryItemViaChannel(databaseUrl string, authToken string, id int, completed bool, channel chan<- int) {
+	defer close(channel)
+	channel <- d.UpdateCompletedFieldGroceryItem(databaseUrl, authToken, id, completed)
 }

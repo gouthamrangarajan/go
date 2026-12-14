@@ -1,8 +1,7 @@
-package services
+package openrouter
 
 import (
 	"bytes"
-	"datastar-grocery/models"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,10 +9,21 @@ import (
 	"os"
 )
 
-func CallOpenRouter(aiRequest models.OpenRouterRequest, channel chan<- string) {
-	url := os.Getenv("OPENROUTER_API_URL")
-	key := os.Getenv("OPENROUTER_API_KEY")
-	responseVal := models.OpenRouterResponse{}
+type Client struct {
+	url string
+	key string
+}
+
+func NewClient() *Client {
+	return &Client{
+		url: os.Getenv("OPENROUTER_API_URL"),
+		key: os.Getenv("OPENROUTER_API_KEY"),
+	}
+}
+
+func (c *Client) CallOpenRouter(aiRequest OpenRouterRequest, channel chan<- string) {
+	defer close(channel)
+	responseVal := OpenRouterResponse{}
 	aiRequestBytes, err := json.Marshal(aiRequest)
 	// fmt.Printf("OpenRouter Request:%v\n", string(aiRequestBytes))
 	if err != nil {
@@ -22,13 +32,13 @@ func CallOpenRouter(aiRequest models.OpenRouterRequest, channel chan<- string) {
 		return
 	}
 	client := &http.Client{}
-	httpRequest, err := http.NewRequest("POST", url, bytes.NewBuffer(aiRequestBytes))
+	httpRequest, err := http.NewRequest("POST", c.url, bytes.NewBuffer(aiRequestBytes))
 	if err != nil {
 		fmt.Printf("Error creating HTTP request: %v\n", err.Error())
 		channel <- ""
 		return
 	}
-	httpRequest.Header.Set("Authorization", fmt.Sprintf("Bearer %s", key))
+	httpRequest.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.key))
 	httpRequest.Header.Set("Content-Type", "application/json")
 	response, err := client.Do(httpRequest)
 	if err != nil {
