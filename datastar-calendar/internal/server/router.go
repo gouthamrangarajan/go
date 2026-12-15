@@ -19,10 +19,12 @@ func NewRouter() *Router {
 }
 
 func (r *Router) HttpHandler() http.Handler {
+
+	authorizationService := middleware.NewAuthorizationService()
 	router := chi.NewRouter()
 	router.Use(chiMiddleware.Logger)
 	router.Use(chiMiddleware.Compress(5))
-	router.Use(middleware.Authorization)
+	router.Use(authorizationService.Handler)
 
 	var uidSidMap sync.Map
 	dbService := db.NewDBSerice()

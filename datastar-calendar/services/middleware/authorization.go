@@ -11,7 +11,16 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func Authorization(next http.Handler) http.Handler {
+type AuthorizationService struct {
+	supabaseAuthIssuer string
+}
+
+func NewAuthorizationService() *AuthorizationService {
+	return &AuthorizationService{
+		supabaseAuthIssuer: os.Getenv("SUPABASE_AUTH_ISSUER"),
+	}
+}
+func (a *AuthorizationService) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		if strings.Contains(request.URL.Path, "/assets/") {
 			next.ServeHTTP(responseWriter, request)
@@ -29,7 +38,7 @@ func Authorization(next http.Handler) http.Handler {
 				unAuthorized = true
 			} else {
 				issuer, err := parsedToken.Claims.GetIssuer()
-				if err != nil || os.Getenv("SUPABASE_AUTH_ISSUER") != issuer {
+				if err != nil || a.supabaseAuthIssuer != issuer {
 					unAuthorized = true
 				} else {
 					ctx := context.WithValue(request.Context(), services.TokenKey, token)
