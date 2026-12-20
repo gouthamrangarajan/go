@@ -353,75 +353,134 @@ func (d *DBService) UpdateChatSessionsUserId(fromUserId string, toUserId string,
 	}
 	channel <- int(rowsAffected)
 }
-func (d *DBService) GetChatConversationsWithoutMessageAndFileData(userId string, sessionId int, channel chan<- []models.ChatConversation) {
+func (d *DBService) GetChatConversationsWithoutContent(userId string, sessionId int, channel chan<- []models.ChatConversation) {
 	defer close(channel)
 	var data []models.ChatConversation = []models.ChatConversation{}
-	rows, err := d.dbPool.Query("SELECT DISTINCT conversation_id,chat_conversations.session_id,role,model_id,file_name FROM chat_conversations INNER JOIN chat_sessions ON chat_sessions.session_id=chat_conversations.session_id WHERE chat_sessions.session_id = ? AND user_id=? ORDER BY timestamp", sessionId, userId)
+	rows, err := d.dbPool.Query(`SELECT DISTINCT chat_conversations.conversation_id,chat_conversations.session_id,role,model_id,
+								COALESCE(chat_attachments.file_name,''),COALESCE(chat_attachments.attachment_id,0) 
+								FROM chat_conversations 
+								INNER JOIN chat_sessions 
+								ON chat_sessions.session_id=chat_conversations.session_id 
+								LEFT JOIN chat_attachments
+								ON chat_attachments.conversation_id=chat_conversations.conversation_id
+								WHERE chat_sessions.session_id = ? AND user_id=? ORDER BY timestamp`, sessionId, userId)
 	if err != nil {
-		fmt.Printf("Failed to execute query in GetChatConversationsWithoutMessageAndFileData: %v\n", err.Error())
+		fmt.Printf("Failed to execute query in GetChatConversationsWithoutContent: %v\n", err.Error())
 		channel <- data
 		return
 	}
 	defer rows.Close()
-
+	conversationIdToDataIndexMap := make(map[int]int)
 	for rows.Next() {
-		var item models.ChatConversation
+		var item struct {
+			Id           int
+			SessionId    int
+			Role         string
+			ModelId      string
+			FileName     string
+			AttachmentId int
+		}
 
-		if err := rows.Scan(&item.Id, &item.SessionId, &item.Role, &item.ModelId, &item.FileName); err != nil {
-			fmt.Printf("Error scanning row in GetChatConversationsWithoutMessageAndFileData:%v\n", err.Error())
+		if err := rows.Scan(&item.Id, &item.SessionId, &item.Role, &item.ModelId, &item.FileName, &item.AttachmentId); err != nil {
+			fmt.Printf("Error scanning row in GetChatConversations:%v\n", err.Error())
 		} else {
-			data = append(data, item)
+			if idx, ok := conversationIdToDataIndexMap[item.Id]; ok && item.FileName != "" && item.AttachmentId != 0 {
+				if data[idx].Attachments == nil {
+					data[idx].Attachments = []models.ChatAttachment{}
+				}
+				data[idx].Attachments = append(data[idx].Attachments, models.ChatAttachment{
+					ConversationId: item.Id,
+					FileName:       item.FileName,
+					AttachmentId:   item.AttachmentId,
+				})
+			} else {
+				chatConversationItem := models.ChatConversation{
+					Id:        item.Id,
+					SessionId: item.SessionId,
+					Role:      item.Role,
+					ModelId:   item.ModelId,
+				}
+				if item.FileName != "" && item.AttachmentId != 0 {
+					chatConversationItem.Attachments = []models.ChatAttachment{
+						{
+							ConversationId: item.Id,
+							FileName:       item.FileName,
+							AttachmentId:   item.AttachmentId,
+						},
+					}
+				}
+				data = append(data, chatConversationItem)
+				conversationIdToDataIndexMap[item.Id] = len(data) - 1
+			}
 		}
 	}
 
 	if err := rows.Err(); err != nil {
-		fmt.Printf("Error during rows iteration in GetChatConversationsWithoutMessageAndFileData:%v\n", err.Error())
-	}
-	channel <- data
-}
-func (d *DBService) GetChatConversationsWithoutFileData(userId string, sessionId int, channel chan<- []models.ChatConversation) {
-	defer close(channel)
-	var data []models.ChatConversation = []models.ChatConversation{}
-	rows, err := d.dbPool.Query("SELECT DISTINCT conversation_id,chat_conversations.session_id,content,role,model_id,file_name FROM chat_conversations INNER JOIN chat_sessions ON chat_sessions.session_id=chat_conversations.session_id WHERE chat_sessions.session_id = ? AND user_id=? ORDER BY timestamp", sessionId, userId)
-	if err != nil {
-		fmt.Printf("Failed to execute query in GetChatConversationsWithoutFileData: %v\n", err.Error())
-		channel <- data
-		return
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var item models.ChatConversation
-		if err := rows.Scan(&item.Id, &item.SessionId, &item.Content, &item.Role, &item.ModelId, &item.FileName); err != nil {
-			fmt.Printf("Error scanning row in GetChatConversationsWithoutFileData:%v\n", err.Error())
-		} else {
-			data = append(data, item)
-		}
-	}
-
-	if err := rows.Err(); err != nil {
-		fmt.Printf("Error during rows iteration in GetChatConversationsWithoutFileData:%v\n", err.Error())
+		fmt.Printf("Error during rows iteration in GetChatConversationsWithoutContent:%v\n", err.Error())
 	}
 	channel <- data
 }
 func (d *DBService) GetChatConversations(userId string, sessionId int, channel chan<- []models.ChatConversation) {
 	defer close(channel)
 	var data []models.ChatConversation = []models.ChatConversation{}
-	rows, err := d.dbPool.Query("SELECT DISTINCT conversation_id,chat_conversations.session_id,content,role,model_id,file_name,file_data FROM chat_conversations INNER JOIN chat_sessions ON chat_sessions.session_id=chat_conversations.session_id WHERE chat_sessions.session_id = ? AND user_id=? ORDER BY timestamp", sessionId, userId)
+	rows, err := d.dbPool.Query(`SELECT DISTINCT chat_conversations.conversation_id,chat_conversations.session_id,content,role,model_id,
+								COALESCE(chat_attachments.file_name,''),COALESCE(chat_attachments.attachment_id,0) 
+								FROM chat_conversations 
+								INNER JOIN chat_sessions 
+								ON chat_sessions.session_id=chat_conversations.session_id 
+								LEFT JOIN chat_attachments
+								ON chat_attachments.conversation_id=chat_conversations.conversation_id
+								WHERE chat_sessions.session_id = ? AND user_id=? ORDER BY timestamp`, sessionId, userId)
 	if err != nil {
 		fmt.Printf("Failed to execute query in GetChatConversations: %v\n", err.Error())
 		channel <- data
 		return
 	}
 	defer rows.Close()
-
+	conversationIdToDataIndexMap := make(map[int]int)
 	for rows.Next() {
-		var item models.ChatConversation
+		var item struct {
+			Id           int
+			SessionId    int
+			Content      string
+			Role         string
+			ModelId      string
+			FileName     string
+			AttachmentId int
+		}
 
-		if err := rows.Scan(&item.Id, &item.SessionId, &item.Content, &item.Role, &item.ModelId, &item.FileName, &item.FileData); err != nil {
+		if err := rows.Scan(&item.Id, &item.SessionId, &item.Content, &item.Role, &item.ModelId, &item.FileName, &item.AttachmentId); err != nil {
 			fmt.Printf("Error scanning row in GetChatConversations:%v\n", err.Error())
 		} else {
-			data = append(data, item)
+			if idx, ok := conversationIdToDataIndexMap[item.Id]; ok && item.FileName != "" && item.AttachmentId != 0 {
+				if data[idx].Attachments == nil {
+					data[idx].Attachments = []models.ChatAttachment{}
+				}
+				data[idx].Attachments = append(data[idx].Attachments, models.ChatAttachment{
+					ConversationId: item.Id,
+					FileName:       item.FileName,
+					AttachmentId:   item.AttachmentId,
+				})
+			} else {
+				chatConversationItem := models.ChatConversation{
+					Id:        item.Id,
+					SessionId: item.SessionId,
+					Content:   item.Content,
+					Role:      item.Role,
+					ModelId:   item.ModelId,
+				}
+				if item.FileName != "" && item.AttachmentId != 0 {
+					chatConversationItem.Attachments = []models.ChatAttachment{
+						{
+							ConversationId: item.Id,
+							FileName:       item.FileName,
+							AttachmentId:   item.AttachmentId,
+						},
+					}
+				}
+				data = append(data, chatConversationItem)
+				conversationIdToDataIndexMap[item.Id] = len(data) - 1
+			}
 		}
 	}
 
@@ -430,73 +489,10 @@ func (d *DBService) GetChatConversations(userId string, sessionId int, channel c
 	}
 	channel <- data
 }
-func (d *DBService) GetChatConversation(request models.GetConversationRequest, channel chan<- models.ChatConversation) {
-	defer close(channel)
-	var data models.ChatConversation = models.ChatConversation{}
 
-	rows, err := d.dbPool.Query(`SELECT DISTINCT conversation_id,chat_conversations.session_id,content,role,model_id,file_name 
-								FROM chat_conversations
-								 INNER JOIN chat_sessions 
-								 ON chat_sessions.session_id=chat_conversations.session_id 
-								 WHERE chat_sessions.session_id = ? AND user_id=? AND conversation_id=? 
-								 ORDER BY timestamp`, request.SessionId, request.UserId, request.ConversationId)
-	if err != nil {
-		fmt.Printf("Failed to execute query in GetChatConversation: %v\n", err.Error())
-		channel <- data
-		return
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var item models.ChatConversation
-
-		if err := rows.Scan(&item.Id, &item.SessionId, &item.Content, &item.Role, &item.ModelId, &item.FileName); err != nil {
-			fmt.Printf("Error scanning row in GetChatConversation:%v\n", err.Error())
-		} else {
-			data = item
-			break
-		}
-	}
-
-	if err := rows.Err(); err != nil {
-		fmt.Printf("Error during rows iteration in GetChatConversation:%v\n", err.Error())
-	}
-	channel <- data
-}
-func (d *DBService) GetChatConversationFileData(request models.GetConversationRequest, channel chan<- models.ChatConversation) {
-	defer close(channel)
-	var retData models.ChatConversation
-	rows, err := d.dbPool.Query(`SELECT conversation_id,file_data,role 
-								FROM chat_conversations
-								 INNER JOIN chat_sessions 
-								 ON chat_sessions.session_id=chat_conversations.session_id 
-								 WHERE chat_sessions.session_id = ? AND user_id=? AND conversation_id=? 
-								 ORDER BY timestamp`, request.SessionId, request.UserId, request.ConversationId)
-	if err != nil {
-		fmt.Printf("Failed to execute query in GetChatConversationFileData: %v\n", err.Error())
-		channel <- retData
-		return
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var item models.ChatConversation
-		if err := rows.Scan(&item.Id, &item.FileData, &item.Role); err != nil {
-			fmt.Printf("Error scanning row in GetChatConversationFileData:%v\n", err.Error())
-		} else {
-			retData = item
-			break
-		}
-	}
-
-	if err := rows.Err(); err != nil {
-		fmt.Printf("Error during rows iteration in GetChatConversationFileData:%v\n", err.Error())
-	}
-	channel <- retData
-}
 func (d *DBService) InsertChatConversation(data models.ChatConversation, channel chan<- int) {
 	defer close(channel)
-	result, err := d.dbPool.Exec("INSERT INTO chat_conversations (session_id,content,role,model_id,file_name,file_data,timestamp) VALUES (?, ?,?,?,?,?,?)", data.SessionId, data.Content, data.Role, data.ModelId, data.FileName, data.FileData, time.Now().Unix())
+	result, err := d.dbPool.Exec("INSERT INTO chat_conversations (session_id,content,role,model_id,timestamp) VALUES (?, ?,?,?,?)", data.SessionId, data.Content, data.Role, data.ModelId, time.Now().Unix())
 	if err != nil {
 		fmt.Printf("Failed to execute query in InsertChatConversation: %v\n", err.Error())
 		channel <- 0
@@ -512,7 +508,7 @@ func (d *DBService) InsertChatConversation(data models.ChatConversation, channel
 }
 func (d *DBService) UpdateMessageChatConversation(data models.UpdateChatConversation, channel chan<- int) {
 	defer close(channel)
-	result, err := d.dbPool.Exec("UPDATE chat_conversations SET content= ?,model_id=?,file_data=?,file_name=? WHERE  conversation_id=?", data.Content, data.ModelId, data.FileData, data.FileName, data.Id)
+	result, err := d.dbPool.Exec("UPDATE chat_conversations SET content= ?,model_id=? WHERE  conversation_id=?", data.Content, data.ModelId, data.Id)
 	if err != nil {
 		fmt.Printf("Failed to execute query in UpateMessageChatConversation: %v\n", err.Error())
 		channel <- 0
@@ -580,4 +576,79 @@ func (d *DBService) DeleteMessageChatConversationForRetry(data models.DeleteChat
 		return
 	}
 	channel <- returnIds
+}
+func (d *DBService) InsertChatAttachments(data []models.ChatAttachment, channel chan<- map[int]int) {
+	defer close(channel)
+	attachmentIdxToNewIdMap := map[int]int{}
+	for idx, attachment := range data {
+		result, err := d.dbPool.Exec("INSERT INTO chat_attachments (conversation_id,file_name,file_data) VALUES (?, ?,?)", attachment.ConversationId, attachment.FileName, attachment.FileData)
+		if err != nil {
+			fmt.Printf("Failed to execute query in InsertChatAttachment: %v\n", err.Error())
+		} else {
+			newIdInLoop, errInsertId := result.LastInsertId()
+			if errInsertId != nil {
+				fmt.Printf("Error getting last inserted id in InsertChatAttachment: %v\n", errInsertId.Error())
+			} else {
+				attachmentIdxToNewIdMap[idx] = int(newIdInLoop)
+			}
+		}
+	}
+	channel <- attachmentIdxToNewIdMap
+}
+func (d *DBService) GetChatAttachmentsFileData(request models.ChatAttachmentDataRequest, channel chan<- []models.ChatAttachment) {
+	defer close(channel)
+	var data []models.ChatAttachment = []models.ChatAttachment{}
+	var rows *sql.Rows
+	var err error
+	switch {
+	case request.ConversationId != 0 && request.AttachmentId != 0:
+		rows, err = d.dbPool.Query(`SELECT DISTINCT chat_attachments.file_name,chat_attachments.attachment_id,
+								chat_attachments.file_data,chat_attachments.conversation_id 
+								FROM chat_conversations 
+								INNER JOIN chat_sessions 
+								ON chat_sessions.session_id=chat_conversations.session_id 
+								INNER JOIN chat_attachments
+								ON chat_attachments.conversation_id=chat_conversations.conversation_id
+								WHERE chat_attachments.attachment_id= ? AND chat_conversations.conversation_id= ? AND 
+								chat_sessions.session_id = ? AND user_id=?`,
+			request.AttachmentId, request.ConversationId, request.SessionId, request.UserId)
+	case request.ConversationId != 0:
+		rows, err = d.dbPool.Query(`SELECT DISTINCT chat_attachments.file_name,chat_attachments.attachment_id,
+								chat_attachments.file_data,chat_attachments.conversation_id 
+								FROM chat_conversations 
+								INNER JOIN chat_sessions 
+								ON chat_sessions.session_id=chat_conversations.session_id 
+								INNER JOIN chat_attachments
+								ON chat_attachments.conversation_id=chat_conversations.conversation_id
+								WHERE chat_conversations.conversation_id= ? AND 
+								chat_sessions.session_id = ? AND user_id=?`,
+			request.ConversationId, request.SessionId, request.UserId)
+	default:
+		rows, err = d.dbPool.Query(`SELECT DISTINCT chat_attachments.file_name,chat_attachments.attachment_id,
+								chat_attachments.file_data,chat_attachments.conversation_id 
+								FROM chat_conversations 
+								INNER JOIN chat_sessions 
+								ON chat_sessions.session_id=chat_conversations.session_id 
+								INNER JOIN chat_attachments
+								ON chat_attachments.conversation_id=chat_conversations.conversation_id
+								WHERE chat_sessions.session_id = ? AND user_id=?`,
+			request.SessionId, request.UserId)
+
+	}
+	if err != nil {
+		fmt.Printf("Failed to execute query in GetChatAttachmentsFileData: %v\n", err.Error())
+		channel <- data
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item models.ChatAttachment
+
+		if err := rows.Scan(&item.FileName, &item.AttachmentId, &item.FileData, &item.ConversationId); err != nil {
+			fmt.Printf("Error scanning row in GetChatAttachmentsFileData:%v\n", err.Error())
+		} else {
+			data = append(data, item)
+		}
+	}
+	channel <- data
 }

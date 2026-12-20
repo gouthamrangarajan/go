@@ -4,6 +4,7 @@ import (
 	"datastar-openrouter/internal/models"
 	"datastar-openrouter/internal/views/components/shared"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -20,23 +21,33 @@ templ GoToLastMessageButtonPromptInputsAndErrorUI(aiModelsGrouped []models.AIMod
 				data-bind="prompt"
 				data-on:paste={ `
 							const items = (evt.clipboardData || evt.originalEvent.clipboardData).items;
+							let idx =0;
 							for (const item of items) {
 								if (item.kind === 'file') {
+									if (idx>2){
+										break;
+									}
 									evt.preventDefault();
 									const file = item.getAsFile();									
 									const reader = new FileReader();
 									reader.addEventListener('load', function() {
-										if(reader.result.startsWith("data:image/") 
-													|| reader.result.startsWith("data:application/pdf")) {
-											$fileData=[{
+										if(
+											(reader.result.startsWith("data:image/") 
+													|| reader.result.startsWith("data:application/pdf"))
+											&& $fileData.length<3
+											) {
+											$fileData=[...$fileData,{
 												name: file.name,
 												mime: file.type,
 												contents: reader.result.replace(/^data:.+;base64,/, ''),
 											}];
 										}
 									});
-									reader.readAsDataURL(file);
-									break;
+									if(!Array.isArray($fileData)){
+										$fileData=[];
+									}
+									reader.readAsDataURL(file);									
+									idx++;
 								}
 							}
 						` }
@@ -54,7 +65,20 @@ templ GoToLastMessageButtonPromptInputsAndErrorUI(aiModelsGrouped []models.AIMod
 				placeholder="Type your message..."
 				class="w-full appearance-none outline-none py-2 px-4 resize-none min-h-[4lh] field-sizing-content max-h-[12lh] placeholder:text-slate-600 dark:placeholder:text-slate-400  overflow-y-auto scrollbar-thin scrollbar-thumb-dark dark:scrollbar-thumb-light scrollbar-track-transparent"
 			></textarea>
-			@toolsAndSubmitButton(aiModelsGrouped)
+			<div
+				class="flex flex-col  items-start w-full gap-1 relative lg:flex-row lg:justify-between lg:items-center"
+				data-signals={ `{searchAiModel:'',modelId:'`+aiModelsGrouped[0].Models[0].ModelId+`',
+						_modelName:'`+aiModelsGrouped[0].Models[0].DisplayName+`'}` }
+				data-on:click__outside__viewtransition="$_showAiModelsComboBox=false"
+			>
+				@modelComboBox(aiModelsGrouped)
+				<div class="flex items-center justify-end gap-2 w-full">
+					@fileUploadUI()
+					@webSearchButton()
+					@generateImageButton()
+					@submitButton()
+				</div>
+			</div>
 		</div>
 		<p
 			class="absolute bottom-4 right-1 z-20 shadow-2xl animate-error-message wrap-break-word rounded-lg bg-dark dark:bg-light py-2 px-4"
@@ -83,180 +107,51 @@ templ goToLastMessageButton() {
 	</button>
 }
 
-templ toolsAndSubmitButton(aiModelsGrouped []models.AIModelsProviderGrouped) {
+templ modelComboBox(aiModelsGrouped []models.AIModelsProviderGrouped) {
 	<div
-		class="flex flex-col  items-start w-full gap-1 relative lg:flex-row lg:justify-between lg:items-center"
-		data-signals={ `{searchAiModel:'',modelId:'`+aiModelsGrouped[0].Models[0].ModelId+`',
-						_modelName:'`+aiModelsGrouped[0].Models[0].DisplayName+`'}` }
-		data-on:click__outside__viewtransition="$_showAiModelsComboBox=false"
-	>
-		<div
-			class={ `ml-3 cursor-pointer flex items-center transition duration-300 rounded-lg bg-gray-100
+		class={ `ml-3 cursor-pointer flex items-center transition duration-300 rounded-lg bg-gray-100
 				 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-800 focus-within:bg-gray-200 
 				  dark:focus-within:bg-slate-800 focus-within:ring-1 focus-within:ring-dark dark:focus-within:ring-light` }
+	>
+		<div
+			class="w-80 absolute bottom-18 left-3 rounded-lg  border-2 border-gray-300 dark:border-gray-600 lg:left-1 lg:bottom-10 lg:w-88"
+			style="display:none;"
+			data-show="$_showAiModelsComboBox"
 		>
-			<div
-				class="w-80 absolute bottom-18 left-3 rounded-lg  border-2 border-gray-300 dark:border-gray-600 lg:left-1 lg:bottom-10 lg:w-88"
-				style="display:none;"
-				data-show="$_showAiModelsComboBox"
-			>
-				<div class="h-7 w-full rounded-t-lg bg-light-secondary dark:bg-dark-secondary"></div>
-				<div class={ `flex flex-col gap-2 py-2 px-4 rounded-b-lg bg-light dark:bg-dark ` }>
-					<div
-						class={ `w-full py-1 px-3 rounded-lg border border-gray-300 dark:border-gray-600  
+			<div class="h-7 w-full rounded-t-lg bg-light-secondary dark:bg-dark-secondary"></div>
+			<div class={ `flex flex-col gap-2 py-2 px-4 rounded-b-lg bg-light dark:bg-dark ` }>
+				<div
+					class={ `w-full py-1 px-3 rounded-lg border border-gray-300 dark:border-gray-600  
 								transition duration-300  flex gap-1 items-center focus-within:border-2` }
-					>
-						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-4">
-							<path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"></path>
-						</svg>
-						<input
-							type="text"
-							data-bind="searchAiModel"
-							class={ `appearance-none outline-none flex-1
+				>
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-4">
+						<path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"></path>
+					</svg>
+					<input
+						type="text"
+						data-bind="searchAiModel"
+						class={ `appearance-none outline-none flex-1
 								 placeholder:text-slate-600 dark:placeholder:text-slate-400` }
-							data-indicator="_searchingModels"
-							data-on:keyup__debounce.500ms__viewtransition="@post('/models/search',{openWhenHidden:true})"
-							placeholder="Search models..."
-						/>
-						@shared.Loader("$_searchingModels")
-					</div>
-					@ModelList(aiModelsGrouped)
+						data-indicator="_searchingModels"
+						data-on:keyup__debounce.500ms__viewtransition="@post('/models/search',{openWhenHidden:true})"
+						placeholder="Search models..."
+					/>
+					@shared.Loader("$_searchingModels")
 				</div>
+				@ModelList(aiModelsGrouped)
 			</div>
-			<button
-				type="button"
-				class="appearance-none outline-none cursor-pointer py-1 px-3 w-80 flex items-center gap-1"
-				data-on:click__stop__viewtransition="$_showAiModelsComboBox=!$_showAiModelsComboBox"
-				aria-label="Select AI Model"
-			>
-				<span class="flex-1 text-left" data-text="$_modelName"></span>
-				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5 mr-1">
-					<path fill-rule="evenodd" d="M9.47 6.47a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06L10 8.06l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25Z" clip-rule="evenodd"></path>
-				</svg>
-			</button>
 		</div>
-		<div class="flex items-center justify-end gap-2 w-full">
-			@FileAttachmentDisplay("")
-			<input
-				type="file"
-				data-bind="fileData"
-				name="file"
-				class="hidden"
-				data-ref="fileInputRef"
-				accept="image/jpeg, image/png, image/webp, image/jpg, image/gif, application/pdf"
-				data-effect="$fileData && $fileData.length && $fileData.length>0 && setTimeout(()=>{$fileUploading=true;@post('/fileupload',{openWhenHidden:true});})"
-			/>
-			<button
-				class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light disabled:cursor-not-allowed disabled:opacity-80"
-				data-class="{'border-dark animate-border':$fileUploading}"
-				data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading || $showErrorMessage"
-				aria-label="Attach Image or PDF"
-				data-on:click="$fileInputRef.click()"
-				style="anchor-name:--file-attachment-button"
-				data-signals="{_showFileButtonAnchor:false}"
-				data-on:mouseenter="$_showFileButtonAnchor=true"
-				data-on:mouseleave="$_showFileButtonAnchor=false"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 24 24"
-					fill="currentColor"
-					class="size-6"
-					data-show="!$fileUploading"
-				>
-					<path fill-rule="evenodd" d="M18.97 3.659a2.25 2.25 0 0 0-3.182 0l-10.94 10.94a3.75 3.75 0 1 0 5.304 5.303l7.693-7.693a.75.75 0 0 1 1.06 1.06l-7.693 7.693a5.25 5.25 0 1 1-7.424-7.424l10.939-10.94a3.75 3.75 0 1 1 5.303 5.304L9.097 18.835l-.008.008-.007.007-.002.002-.003.002A2.25 2.25 0 0 1 5.91 15.66l7.81-7.81a.75.75 0 0 1 1.061 1.06l-7.81 7.81a.75.75 0 0 0 1.054 1.068L18.97 6.84a2.25 2.25 0 0 0 0-3.182Z" clip-rule="evenodd"></path>
-				</svg>
-				@shared.Loader("$fileUploading")
-			</button>
-			@shared.ToolTip(models.UIToolTipModel{
-				PostionAnchor:     "--file-attachment-button",
-				DataShowAttribute: "$_showFileButtonAnchor",
-				Text:              "Attach Image or PDF",
-				AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
-			})
-			<button
-				class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light  disabled:cursor-not-allowed disabled:opacity-80"
-				data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading"
-				data-class="{'text-blue-600  ':$webSearch}"
-				data-on:click__viewtransition="$webSearch=!$webSearch"
-				data-attr:aria-label="$webSearch?'Switch off Web Search:':'Switch on Web Search'"
-				style="anchor-name:--search-web-button"
-				data-signals="{_showWebSearchAnchor:false}"
-				data-on:mouseenter="$_showWebSearchAnchor=true"
-				data-on:mouseleave="$_showWebSearchAnchor=false"
-			>
-				<svg
-					style="view-transition-name:'web-search-icon'"
-					data-show="!$webSearch"
-					xmlns="http://www.w3.org/2000/svg"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke-width="1.5"
-					stroke="currentColor"
-					class="size-6"
-				>
-					<path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"></path>
-				</svg>
-				<svg
-					style="view-transition-name:'web-search-icon'"
-					data-show="$webSearch"
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 24 24"
-					fill="currentColor"
-					class="size-6"
-				>
-					<path d="M21.721 12.752a9.711 9.711 0 0 0-.945-5.003 12.754 12.754 0 0 1-4.339 2.708 18.991 18.991 0 0 1-.214 4.772 17.165 17.165 0 0 0 5.498-2.477ZM14.634 15.55a17.324 17.324 0 0 0 .332-4.647c-.952.227-1.945.347-2.966.347-1.021 0-2.014-.12-2.966-.347a17.515 17.515 0 0 0 .332 4.647 17.385 17.385 0 0 0 5.268 0ZM9.772 17.119a18.963 18.963 0 0 0 4.456 0A17.182 17.182 0 0 1 12 21.724a17.18 17.18 0 0 1-2.228-4.605ZM7.777 15.23a18.87 18.87 0 0 1-.214-4.774 12.753 12.753 0 0 1-4.34-2.708 9.711 9.711 0 0 0-.944 5.004 17.165 17.165 0 0 0 5.498 2.477ZM21.356 14.752a9.765 9.765 0 0 1-7.478 6.817 18.64 18.64 0 0 0 1.988-4.718 18.627 18.627 0 0 0 5.49-2.098ZM2.644 14.752c1.682.971 3.53 1.688 5.49 2.099a18.64 18.64 0 0 0 1.988 4.718 9.765 9.765 0 0 1-7.478-6.816ZM13.878 2.43a9.755 9.755 0 0 1 6.116 3.986 11.267 11.267 0 0 1-3.746 2.504 18.63 18.63 0 0 0-2.37-6.49ZM12 2.276a17.152 17.152 0 0 1 2.805 7.121c-.897.23-1.837.353-2.805.353-.968 0-1.908-.122-2.805-.353A17.151 17.151 0 0 1 12 2.276ZM10.122 2.43a18.629 18.629 0 0 0-2.37 6.49 11.266 11.266 0 0 1-3.746-2.504 9.754 9.754 0 0 1 6.116-3.985Z"></path>
-				</svg>
-			</button>
-			@shared.ToolTip(models.UIToolTipModel{
-				PostionAnchor:     "--search-web-button",
-				DataShowAttribute: "$_showWebSearchAnchor",
-				Text:              "Search Web",
-				AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
-			})
-			<button
-				class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light disabled:cursor-not-allowed disabled:opacity-80"
-				data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading"
-				data-class="{'text-blue-600  ':$imageGeneration}"
-				data-on:click__viewtransition="$imageGeneration=!$imageGeneration"
-				data-attr:aria-label="$imageGeneration?'Switch off Image Generation:':'Switch on Image Generation'"
-				style="anchor-name:--generate-image-button"
-				data-signals="{_showGenerateImageAnchor:false}"
-				data-on:mouseenter="$_showGenerateImageAnchor=true"
-				data-on:mouseleave="$_showGenerateImageAnchor=false"
-			>
-				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-6">
-					<path fill-rule="evenodd" d="M1.5 6a2.25 2.25 0 0 1 2.25-2.25h16.5A2.25 2.25 0 0 1 22.5 6v12a2.25 2.25 0 0 1-2.25 2.25H3.75A2.25 2.25 0 0 1 1.5 18V6ZM3 16.06V18c0 .414.336.75.75.75h16.5A.75.75 0 0 0 21 18v-1.94l-2.69-2.689a1.5 1.5 0 0 0-2.12 0l-.88.879.97.97a.75.75 0 1 1-1.06 1.06l-5.16-5.159a1.5 1.5 0 0 0-2.12 0L3 16.061Zm10.125-7.81a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Z" clip-rule="evenodd"></path>
-				</svg>
-			</button>
-			@shared.ToolTip(models.UIToolTipModel{
-				PostionAnchor:     "--generate-image-button",
-				DataShowAttribute: "$_showGenerateImageAnchor",
-				Text:              "Generate Image",
-				AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
-			})
-			<button
-				class="appearance-none outline-none cursor-pointer transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light  disabled:cursor-not-allowed disabled:opacity-80"
-				data-class="{' animate-border':$_processingViaButton || $_processingViaInput || $_retrying}"
-				data-on:click={ `
-                    @post("/chat",{openWhenHidden: true});
-                ` }
-				data-indicator="_processingViaButton"
-				data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading || $showErrorMessage"
-				aria-label="Send Message"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 20 20"
-					fill="currentColor"
-					class="size-5"
-					data-show="!$_processingViaButton && !$_processingViaInput && !$_retrying"
-				>
-					<path d="M3.105 2.288a.75.75 0 0 0-.826.95l1.414 4.926A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.897 28.897 0 0 0 15.293-7.155.75.75 0 0 0 0-1.114A28.897 28.897 0 0 0 3.105 2.288Z"></path>
-				</svg>
-				@shared.Loader("$_processingViaButton || $_processingViaInput || $_retrying")
-			</button>
-		</div>
+		<button
+			type="button"
+			class="appearance-none outline-none cursor-pointer py-1 px-3 w-80 flex items-center gap-1"
+			data-on:click__stop__viewtransition="$_showAiModelsComboBox=!$_showAiModelsComboBox"
+			aria-label="Select AI Model"
+		>
+			<span class="flex-1 text-left" data-text="$_modelName"></span>
+			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5 mr-1">
+				<path fill-rule="evenodd" d="M9.47 6.47a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06L10 8.06l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25Z" clip-rule="evenodd"></path>
+			</svg>
+		</button>
 	</div>
 }
 
@@ -309,35 +204,190 @@ templ ModelList(aiModelsGrouped []models.AIModelsProviderGrouped) {
 	</ul>
 }
 
-templ FileAttachmentDisplay(fileName string) {
-	if fileName!="" {
-		{{ fileNameToDisplay := fileName }}
-		{{
-			if len(fileName) > 15 {
-				fileNameToDisplay = fileName[0:15] + "..." + fileName[len(fileName)-5:]
+templ FileAttachmentDisplay(fileNames []string) {
+	if  len(fileNames) > 0 {
+		<div id="fileNameCollection" class="flex flex-wrap gap-1 items-center w-full absolute bottom-42 left-0 lg:bottom-34">
+			for idx,fileName := range fileNames {
+				<div
+					class="text-xs flex items-center gap-1 p-1 rounded-full bg-dark dark:bg-light text-light dark:text-dark md:text-sm"
+					data-class="{'animate-pulse':$_fileRemoving}"
+					style={ `view-transition-name:file-name-` + strconv.Itoa(idx) + `;` }
+				>
+					{{ fileNameToDisplay := fileName }}
+					{{
+						if len(fileName) > 15 {
+							fileNameToDisplay = fileName[0:15] + "..." + fileName[len(fileName)-5:]
+						}
+					}}
+					<span class="truncate" title={ fileName }>{ fileNameToDisplay }</span>
+					<button
+						class="appearance-none outline-none cursor-pointer text-red-300 dark:text-red-600 transition duration-300 p-1 rounded-full focus:ring-1 focus:ring-red-300 dark:focus:ring-red-600 disabled:cursor-not-allowed disabled:opacity-80"
+						data-on:click={ `$fileData.splice(` + strconv.Itoa(idx) + `,1);
+										if($fileData.length==0){
+												@post('/fileupload/remove',{openWhenHidden:true});
+										}` }
+						data-indicator="_fileRemoving"
+						aria-label="Remove attached file"
+						data-attr:disabled="$_fileRemoving"
+					>
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
+							<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"></path>
+						</svg>
+					</button>
+				</div>
 			}
-		}}
-		<div
-			id="fileName"
-			class="text-xs flex items-center gap-1 p-1 rounded-full bg-dark dark:bg-light text-light dark:text-dark  md:text-sm"
-			data-class="{'animate-pulse':$_fileRemoving}"
-		>
-			<span class="truncate">{ fileNameToDisplay }</span>
-			<button
-				class="appearance-none outline-none cursor-pointer text-red-300 dark:text-red-600 transition duration-300 p-1 rounded-full focus:ring-1 focus:ring-red-300 dark:focus:ring-red-600 disabled:cursor-not-allowed disabled:opacity-80"
-				data-on:click="@post('/fileupload/remove',{openWhenHidden:true})"
-				data-indicator="_fileRemoving"
-				aria-label="Remove attached file"
-				data-attr:disabled="$_fileRemoving"
-			>
-				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
-					<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"></path>
-				</svg>
-			</button>
 		</div>
 	} else {
-		<span id="fileName"></span>
+		<span id="fileNameCollection"></span>
 	}
+}
+
+templ fileUploadUI() {
+	@FileAttachmentDisplay(make([]string, 0))
+	<input
+		type="file"
+		data-bind="fileData"
+		name="file"
+		class="hidden"
+		data-ref="fileInputRef"
+		multiple
+		accept="image/jpeg, image/png, image/webp, image/jpg, image/gif, application/pdf"
+		data-effect={ `if($fileData && $fileData.length && $fileData.length>0){
+									if($fileData.length>3){										
+										$fileData.splice(3,parseInt($fileData.length)-3);
+									}
+									setTimeout(()=>{$fileUploading=true;@post('/fileupload',{openWhenHidden:true});},1)
+									}` }
+	/>
+	<button
+		class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light disabled:cursor-not-allowed disabled:opacity-80"
+		data-class="{'border-dark animate-border':$fileUploading}"
+		data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading || $showErrorMessage"
+		aria-label="Attach Image or PDF"
+		data-on:click="$fileInputRef.click()"
+		style="anchor-name:--file-attachment-button"
+		data-signals="{_showFileButtonAnchor:false}"
+		data-on:mouseenter="if(window.innerWidth>=768){$_showFileButtonAnchor=true}"
+		data-on:mouseleave="$_showFileButtonAnchor=false"
+	>
+		<svg
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 24 24"
+			fill="currentColor"
+			class="size-6"
+			data-show="!$fileUploading"
+		>
+			<path fill-rule="evenodd" d="M18.97 3.659a2.25 2.25 0 0 0-3.182 0l-10.94 10.94a3.75 3.75 0 1 0 5.304 5.303l7.693-7.693a.75.75 0 0 1 1.06 1.06l-7.693 7.693a5.25 5.25 0 1 1-7.424-7.424l10.939-10.94a3.75 3.75 0 1 1 5.303 5.304L9.097 18.835l-.008.008-.007.007-.002.002-.003.002A2.25 2.25 0 0 1 5.91 15.66l7.81-7.81a.75.75 0 0 1 1.061 1.06l-7.81 7.81a.75.75 0 0 0 1.054 1.068L18.97 6.84a2.25 2.25 0 0 0 0-3.182Z" clip-rule="evenodd"></path>
+		</svg>
+		@shared.Loader("$fileUploading")
+	</button>
+	@shared.ToolTip(models.UIToolTipModel{
+		PostionAnchor:     "--file-attachment-button",
+		DataShowAttribute: "$_showFileButtonAnchor",
+		Text:              "Attach Image or PDF",
+		AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
+	})
+}
+
+templ webSearchButton() {
+	<button
+		class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light  disabled:cursor-not-allowed disabled:opacity-80"
+		data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading"
+		data-class="{'text-blue-600  ':$webSearch}"
+		data-on:click__viewtransition="$webSearch=!$webSearch"
+		data-attr:aria-label="$webSearch?'Switch off Web Search:':'Switch on Web Search'"
+		style="anchor-name:--search-web-button"
+		data-signals="{_showWebSearchAnchor:false}"
+		data-on:mouseenter="if(window.innerWidth>=768){$_showWebSearchAnchor=true}"
+		data-on:mouseleave="$_showWebSearchAnchor=false"
+	>
+		<svg
+			style="view-transition-name:'web-search-icon'"
+			data-show="!$webSearch"
+			xmlns="http://www.w3.org/2000/svg"
+			fill="none"
+			viewBox="0 0 24 24"
+			stroke-width="1.5"
+			stroke="currentColor"
+			class="size-6"
+		>
+			<path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"></path>
+		</svg>
+		<svg
+			style="view-transition-name:'web-search-icon'"
+			data-show="$webSearch"
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 24 24"
+			fill="currentColor"
+			class="size-6"
+		>
+			<path d="M21.721 12.752a9.711 9.711 0 0 0-.945-5.003 12.754 12.754 0 0 1-4.339 2.708 18.991 18.991 0 0 1-.214 4.772 17.165 17.165 0 0 0 5.498-2.477ZM14.634 15.55a17.324 17.324 0 0 0 .332-4.647c-.952.227-1.945.347-2.966.347-1.021 0-2.014-.12-2.966-.347a17.515 17.515 0 0 0 .332 4.647 17.385 17.385 0 0 0 5.268 0ZM9.772 17.119a18.963 18.963 0 0 0 4.456 0A17.182 17.182 0 0 1 12 21.724a17.18 17.18 0 0 1-2.228-4.605ZM7.777 15.23a18.87 18.87 0 0 1-.214-4.774 12.753 12.753 0 0 1-4.34-2.708 9.711 9.711 0 0 0-.944 5.004 17.165 17.165 0 0 0 5.498 2.477ZM21.356 14.752a9.765 9.765 0 0 1-7.478 6.817 18.64 18.64 0 0 0 1.988-4.718 18.627 18.627 0 0 0 5.49-2.098ZM2.644 14.752c1.682.971 3.53 1.688 5.49 2.099a18.64 18.64 0 0 0 1.988 4.718 9.765 9.765 0 0 1-7.478-6.816ZM13.878 2.43a9.755 9.755 0 0 1 6.116 3.986 11.267 11.267 0 0 1-3.746 2.504 18.63 18.63 0 0 0-2.37-6.49ZM12 2.276a17.152 17.152 0 0 1 2.805 7.121c-.897.23-1.837.353-2.805.353-.968 0-1.908-.122-2.805-.353A17.151 17.151 0 0 1 12 2.276ZM10.122 2.43a18.629 18.629 0 0 0-2.37 6.49 11.266 11.266 0 0 1-3.746-2.504 9.754 9.754 0 0 1 6.116-3.985Z"></path>
+		</svg>
+	</button>
+	@shared.ToolTip(models.UIToolTipModel{
+		PostionAnchor:     "--search-web-button",
+		DataShowAttribute: "$_showWebSearchAnchor",
+		Text:              "Search Web",
+		AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
+	})
+}
+
+templ generateImageButton() {
+	<button
+		class="appearance-none outline-none cursor-pointer  transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light disabled:cursor-not-allowed disabled:opacity-80"
+		data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading"
+		data-class="{'text-blue-600  ':$imageGeneration}"
+		data-on:click__viewtransition="$imageGeneration=!$imageGeneration"
+		data-attr:aria-label="$imageGeneration?'Switch off Image Generation:':'Switch on Image Generation'"
+		style="anchor-name:--generate-image-button"
+		data-signals="{_showGenerateImageAnchor:false}"
+		data-on:mouseenter="if(window.innerWidth>=768){$_showGenerateImageAnchor=true}"
+		data-on:mouseleave="$_showGenerateImageAnchor=false"
+	>
+		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-6">
+			<path fill-rule="evenodd" d="M1.5 6a2.25 2.25 0 0 1 2.25-2.25h16.5A2.25 2.25 0 0 1 22.5 6v12a2.25 2.25 0 0 1-2.25 2.25H3.75A2.25 2.25 0 0 1 1.5 18V6ZM3 16.06V18c0 .414.336.75.75.75h16.5A.75.75 0 0 0 21 18v-1.94l-2.69-2.689a1.5 1.5 0 0 0-2.12 0l-.88.879.97.97a.75.75 0 1 1-1.06 1.06l-5.16-5.159a1.5 1.5 0 0 0-2.12 0L3 16.061Zm10.125-7.81a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Z" clip-rule="evenodd"></path>
+		</svg>
+	</button>
+	@shared.ToolTip(models.UIToolTipModel{
+		PostionAnchor:     "--generate-image-button",
+		DataShowAttribute: "$_showGenerateImageAnchor",
+		Text:              "Generate Image",
+		AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
+	})
+}
+
+templ submitButton() {
+	<button
+		class="appearance-none outline-none cursor-pointer transition duration-300 rounded-full p-1 hover:bg-gray-200 dark:hover:bg-slate-800 focus:bg-gray-200 dark:focus:bg-slate-800 focus:ring-1 focus:ring-dark dark:focus:ring-light  disabled:cursor-not-allowed disabled:opacity-80"
+		data-class="{' animate-border':$_processingViaButton || $_processingViaInput || $_retrying}"
+		data-on:click={ `
+                    @post("/chat",{openWhenHidden: true});
+                ` }
+		data-indicator="_processingViaButton"
+		data-attr:disabled="$_processingViaButton || $_processingViaInput || $_retrying || $fileUploading || $showErrorMessage"
+		aria-label="Send Message"
+		style="anchor-name:--send-message-button"
+		data-signals="{_showSubmitButtonAnchor:false}"
+		data-on:mouseenter="if(window.innerWidth>=768){$_showSubmitButtonAnchor=true}"
+		data-on:mouseleave="$_showSubmitButtonAnchor=false"
+	>
+		<svg
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 20 20"
+			fill="currentColor"
+			class="size-5"
+			data-show="!$_processingViaButton && !$_processingViaInput && !$_retrying"
+		>
+			<path d="M3.105 2.288a.75.75 0 0 0-.826.95l1.414 4.926A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.897 28.897 0 0 0 15.293-7.155.75.75 0 0 0 0-1.114A28.897 28.897 0 0 0 3.105 2.288Z"></path>
+		</svg>
+		@shared.Loader("$_processingViaButton || $_processingViaInput || $_retrying")
+	</button>
+	@shared.ToolTip(models.UIToolTipModel{
+		PostionAnchor:     "--send-message-button",
+		DataShowAttribute: "$_showSubmitButtonAnchor",
+		Text:              "Submit",
+		AnchorStyle:       "bottom:anchor(top);left:anchor(left)",
+	})
 }
 
 templ LiveIndicator() {

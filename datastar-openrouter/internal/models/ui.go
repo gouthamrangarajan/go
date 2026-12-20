@@ -10,14 +10,15 @@ type ClientSignals struct {
 		Contents string `json:"contents"`
 		Mime     string `json:"mime"`
 	} `json:"fileData"`
-	WebSearch             bool   `json:"webSearch"`
-	ImageGeneration       bool   `json:"imageGeneration"`
-	MessageIdToRetry      int    `json:"messageIdToRetry"`
-	SearchMenu            string `json:"searchMenu"`
-	UiSid                 string `json:"uiSid"`
-	MessageIdToFetchImage int    `json:"messageIdToFetchImage"`
-	SyncCode              string `json:"syncCode"`
-	SearchAiModel         string `json:"searchAiModel"`
+	WebSearch                  bool   `json:"webSearch"`
+	ImageGeneration            bool   `json:"imageGeneration"`
+	MessageIdToRetry           int    `json:"messageIdToRetry"`
+	SearchMenu                 string `json:"searchMenu"`
+	UiSid                      string `json:"uiSid"`
+	SyncCode                   string `json:"syncCode"`
+	SearchAiModel              string `json:"searchAiModel"`
+	ConversationIdToFetchImage int    `json:"conversationIdToFetchImage"`
+	AttachmentIdToFetchImage   int    `json:"attachmentIdToFetchImage"`
 }
 type FileDataDisplay struct {
 	FileName string

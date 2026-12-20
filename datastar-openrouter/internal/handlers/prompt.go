@@ -90,23 +90,26 @@ func (p *PromptHandler) HandlePrompt(responseWriter http.ResponseWriter, request
 		return
 	}
 
-	if len(clientSignal.FileData) > 1 {
+	if len(clientSignal.FileData) > 3 {
 		http.Error(responseWriter, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	fileData := ""
-	fileName := ""
-	if len(clientSignal.FileData) == 1 {
-		fileData = "data:" + clientSignal.FileData[0].Mime + ";base64," + clientSignal.FileData[0].Contents
-		fileName = clientSignal.FileData[0].Name
-		imgMatches := p.imgRegex.FindStringSubmatch(fileData)
-		pdfMatches := p.pdfRegex.FindStringSubmatch(fileData)
-		if (clientSignal.FileData[0].Mime == "application/pdf" && len(pdfMatches) != 2) ||
-			(clientSignal.FileData[0].Mime != "application/pdf" && len(imgMatches) != 4) {
+	fileDatas := []string{}
+	fileNames := []string{}
+	for idx, file := range clientSignal.FileData {
+		if idx > 2 {
+			break
+		}
+		fileDatas = append(fileDatas, "data:"+file.Mime+";base64,"+file.Contents)
+		fileNames = append(fileNames, file.Name)
+		imgMatches := p.imgRegex.FindStringSubmatch(fileDatas[idx])
+		pdfMatches := p.pdfRegex.FindStringSubmatch(fileDatas[idx])
+		if (file.Mime == "application/pdf" && len(pdfMatches) != 2) ||
+			(file.Mime != "application/pdf" && len(imgMatches) != 4) {
 			http.Error(responseWriter, "Bad Request", http.StatusBadRequest)
 			return
 		}
-		decodedBytes, err := base64.StdEncoding.DecodeString(clientSignal.FileData[0].Contents)
+		decodedBytes, err := base64.StdEncoding.DecodeString(file.Contents)
 		if err != nil || len(decodedBytes) > 6*1024*1024 {
 			http.Error(responseWriter, "Bad Request", http.StatusBadRequest)
 			return
@@ -145,10 +148,22 @@ func (p *PromptHandler) HandlePrompt(responseWriter http.ResponseWriter, request
 		}
 
 		insertUserConversationChannel := make(chan int)
-		userMessageChat := models.ChatConversation{Role: "user", Content: clientSignal.Prompt, SessionId: clientSignal.SessionId, FileName: fileName, FileData: fileData}
+		userMessageChat := models.ChatConversation{Role: "user", Content: clientSignal.Prompt, SessionId: clientSignal.SessionId}
 		go p.dbService.InsertChatConversation(userMessageChat, insertUserConversationChannel)
 		userMessageChat.Id = <-insertUserConversationChannel
-
+		insertChatAttachmentsChannel := make(chan map[int]int)
+		fileDatasIndexToFileIdMap := map[int]int{}
+		if userMessageChat.Id > 0 && len(fileDatas) > 0 {
+			chatAttachmentsRequest := []models.ChatAttachment{}
+			for idx, file := range fileDatas {
+				chatAttachmentsRequest = append(chatAttachmentsRequest, models.ChatAttachment{
+					ConversationId: userMessageChat.Id,
+					FileData:       file,
+					FileName:       fileNames[idx],
+				})
+			}
+			go p.dbService.InsertChatAttachments(chatAttachmentsRequest, insertChatAttachmentsChannel)
+		}
 		if userSession, userSessionExists := p.uisidMap.Load(userSessionKey); userSessionExists {
 			if userMessageChat.Id == 0 {
 				userSession.(chan models.LongSSEData) <- models.LongSSEData{
@@ -156,6 +171,22 @@ func (p *PromptHandler) HandlePrompt(responseWriter http.ResponseWriter, request
 					IsError: true,
 				}
 				return
+			} else if len(fileDatas) > 0 {
+				fileDatasIndexToFileIdMap = <-insertChatAttachmentsChannel
+				if len(fileDatasIndexToFileIdMap) != len(fileDatas) {
+					userSession.(chan models.LongSSEData) <- models.LongSSEData{
+						Content: `Some attachments couldn’t be saved. Please reattach them in your next message.`,
+						IsError: true,
+					}
+				}
+				userMessageChat.Attachments = []models.ChatAttachment{}
+				for key, value := range fileDatasIndexToFileIdMap {
+					userMessageChat.Attachments = append(userMessageChat.Attachments, models.ChatAttachment{
+						AttachmentId:   value,
+						ConversationId: userMessageChat.Id,
+						FileName:       fileNames[key],
+					})
+				}
 			}
 			userSession.(chan models.LongSSEData) <- models.LongSSEData{
 				Content:  `document.getElementById('hint')?.remove();`,
@@ -174,7 +205,7 @@ func (p *PromptHandler) HandlePrompt(responseWriter http.ResponseWriter, request
 				IsSignal: true,
 			}
 			fileAttachmentBuffer := new(bytes.Buffer)
-			components.FileAttachmentDisplay("").Render(context.Background(), fileAttachmentBuffer)
+			components.FileAttachmentDisplay(make([]string, 0)).Render(context.Background(), fileAttachmentBuffer)
 			userSession.(chan models.LongSSEData) <- models.LongSSEData{
 				Content:           fileAttachmentBuffer.String(),
 				UseViewTransition: true,
@@ -183,14 +214,6 @@ func (p *PromptHandler) HandlePrompt(responseWriter http.ResponseWriter, request
 		markdownToHtmlChannel := make(chan models.ChatConversationMarkdownToHtml)
 		go p.helperService.ConvertConversationMarkdownsToHtml([]models.ChatConversation{userMessageChat}, markdownToHtmlChannel)
 		if userSession, userSessionExists := p.uisidMap.Load(userSessionKey); userSessionExists {
-			if userMessageChat.FileData != "" {
-				chatMessageUserFileDataBuffer := new(bytes.Buffer)
-				components.ChatMessageFileData(userMessageChat, true).Render(context.Background(), chatMessageUserFileDataBuffer)
-				userSession.(chan models.LongSSEData) <- models.LongSSEData{
-					Content:           chatMessageUserFileDataBuffer.String(),
-					UseViewTransition: true,
-				}
-			}
 			element := <-markdownToHtmlChannel
 			userSession.(chan models.LongSSEData) <- models.LongSSEData{
 				Content:           element.Html,
@@ -268,10 +291,9 @@ func (p *PromptHandler) HandleRetry(responseWriter http.ResponseWriter, request 
 
 func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadataSendDataToUI(clientSignal models.ClientSignals, userId string, selectedSession models.ChatSession) {
 	insertModelConversationChannel := make(chan int)
-	modelMessageChat := models.ChatConversation{Role: "assistant", Content: "", SessionId: clientSignal.SessionId, FileData: ""}
-	if clientSignal.ImageGeneration {
-		modelMessageChat.FileName = "generating_image.png"
-	}
+	modelMessageChat := models.ChatConversation{Role: "assistant", Content: "", SessionId: clientSignal.SessionId}
+	conversationAttachment := models.ChatAttachment{}
+
 	go p.dbService.InsertChatConversation(modelMessageChat, insertModelConversationChannel)
 	modelMessageChat.Id = <-insertModelConversationChannel
 	modelMessageChatBuffer := new(bytes.Buffer)
@@ -291,7 +313,11 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 				Content:  "Error storing chat conversation.",
 				IsScript: true,
 			}
+		} else if clientSignal.ImageGeneration {
+			conversationAttachment.ConversationId = modelMessageChat.Id
+			conversationAttachment.FileName = "image.png"
 		}
+
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
 			Content:  `document.querySelector("main").scrollTo(0, document.querySelector("main").scrollHeight);`,
 			IsScript: true,
@@ -359,7 +385,7 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 			continue
 		}
 		modelMessageChat.Content += msg.DeltaContent
-		modelMessageChat.FileData += msg.DeltaImage
+		conversationAttachment.FileData += msg.DeltaImage
 		modelMessageChat.ModelId = msg.ModelId
 		if !userSessionExists {
 			continue
@@ -372,20 +398,9 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 		if strings.Contains(modelMessageChat.ModelId, "/") {
 			modelMessageChat.ModelId = strings.Split(modelMessageChat.ModelId, "/")[1]
 		}
-		// sse.PatchElementTempl(components.ChatMessage(modelMessageChat, true))
+
 		markdownToHtmlChannel := make(chan models.ChatConversationMarkdownToHtml)
 		go p.helperService.ConvertConversationMarkdownsToHtml([]models.ChatConversation{modelMessageChat}, markdownToHtmlChannel)
-		if modelMessageChat.FileData != "" {
-			modelMessageChat.FileName = "generated_image.png"
-			modelMessageChatFileDataBuffer := new(bytes.Buffer)
-			components.ChatMessageFileData(modelMessageChat, true).Render(context.Background(), modelMessageChatFileDataBuffer)
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content:           modelMessageChatFileDataBuffer.String(),
-				UseViewTransition: true,
-			}
-		} else {
-			modelMessageChat.FileName = ""
-		}
 		element := <-markdownToHtmlChannel
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
 			Content: element.Html,
@@ -393,6 +408,23 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
 			Content:  "window.mermaid.run()",
 			IsScript: true,
+		}
+		if conversationAttachment.FileData != "" {
+			conversationAttachment.FileName = "generated_image.png"
+			insertChatAttachmentChannel := make(chan map[int]int)
+			go p.dbService.InsertChatAttachments([]models.ChatAttachment{conversationAttachment}, insertChatAttachmentChannel)
+			attachmentInsertResult := <-insertChatAttachmentChannel
+			if len(attachmentInsertResult) > 0 {
+				conversationAttachment.AttachmentId = attachmentInsertResult[0]
+				modelMessageChat.Attachments = []models.ChatAttachment{conversationAttachment}
+			}
+			fileDataBuffer := new(bytes.Buffer)
+			components.ChatMessageFileData(modelMessageChat).Render(context.Background(), fileDataBuffer)
+			userSession.(chan models.LongSSEData) <- models.LongSSEData{
+				Content:           fileDataBuffer.String(),
+				Mode:              datastar.WithModeOuter(),
+				UseViewTransition: true,
+			}
 		}
 	}
 	if userSession, userSessionExists := p.uisidMap.Load(userSessionKey); userSessionExists {
@@ -437,7 +469,7 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 		<-updateImageGenerationChannel
 	}
 	if (modelMessageChat.Content == "" || strings.TrimSpace(modelMessageChat.Content) == "Error") &&
-		modelMessageChat.FileData == "" {
+		len(modelMessageChat.Attachments) == 0 {
 		deleteModelConversationChannel := make(chan int)
 		go p.dbService.DeleteMessageChatConversation(modelMessageChat.Id, deleteModelConversationChannel)
 		if userSession, userSessionExists := p.uisidMap.Load(userSessionKey); userSessionExists {
@@ -456,11 +488,9 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 
 	updateModelConversationChannel := make(chan int)
 	go p.dbService.UpdateMessageChatConversation(models.UpdateChatConversation{
-		Id:       modelMessageChat.Id,
-		Content:  modelMessageChat.Content,
-		ModelId:  modelMessageChat.ModelId,
-		FileData: modelMessageChat.FileData,
-		FileName: modelMessageChat.FileName,
+		Id:      modelMessageChat.Id,
+		Content: modelMessageChat.Content,
+		ModelId: modelMessageChat.ModelId,
 	}, updateModelConversationChannel)
 	rowsAffected := <-updateModelConversationChannel
 	if userSession, userSessionExists := p.uisidMap.Load(userSessionKey); userSessionExists && rowsAffected == 0 {

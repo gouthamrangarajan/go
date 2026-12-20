@@ -97,7 +97,13 @@ func (h *HelperService) InsertChatSessionViaChannel(userId string, data models.C
 func (h *HelperService) GenerateOpenRouterCompletionsRequest(userId string, clientSignal models.ClientSignals) (openrouter.CompletionsRequest, string) {
 	errToRet := ""
 	conversationsChannel := make(chan []models.ChatConversation)
+	attachmentFileDataChannel := make(chan []models.ChatAttachment)
 	go h.dbService.GetChatConversations(userId, clientSignal.SessionId, conversationsChannel)
+	go h.dbService.GetChatAttachmentsFileData(models.ChatAttachmentDataRequest{
+		SessionId: clientSignal.SessionId,
+		UserId:    userId,
+	}, attachmentFileDataChannel)
+	conversationIdToAttachmentMap := make(map[int][]models.ChatAttachment)
 	conversations := <-conversationsChannel
 	if strings.TrimSpace(clientSignal.ModelId) == "" {
 		clientSignal.ModelId = h.defaultModelId
@@ -122,13 +128,21 @@ func (h *HelperService) GenerateOpenRouterCompletionsRequest(userId string, clie
 		}
 		openRouterRequest.Stream = false
 	}
-	openRouterRequest.Messages = make([]openrouter.RequestMessage, 0, len(conversations)+2)
+	openRouterRequest.Messages = []openrouter.RequestMessage{}
 	openRouterRequest.Messages = append(openRouterRequest.Messages, openrouter.RequestMessage{
 		Role:    "system",
 		Content: fmt.Sprintf(h.systemPrompt, time.Now().Format("January 2, 2006")),
 	})
+	attachments := <-attachmentFileDataChannel
+	for _, attachment := range attachments {
+		if strings.TrimSpace(attachment.FileData) == "" {
+			continue
+		}
+		conversationIdToAttachmentMap[attachment.ConversationId] = append(conversationIdToAttachmentMap[attachment.ConversationId], attachment)
+	}
+
 	for _, conversation := range conversations {
-		if strings.TrimSpace(conversation.FileData) != "" {
+		if attachments, ok := conversationIdToAttachmentMap[conversation.Id]; ok {
 			messageToAppend := openrouter.RequestMessage{
 				Role: conversation.Role,
 			}
@@ -137,27 +151,29 @@ func (h *HelperService) GenerateOpenRouterCompletionsRequest(userId string, clie
 					Type: "text",
 					Text: conversation.Content,
 				})
-			var contentWithFileData openrouter.RequestMessageContentWithFileData
-			if h.imgRegex.MatchString(conversation.FileData) {
-				contentWithFileData = openrouter.RequestMessageContentWithFileData{
-					Type: "image_url",
-					ImageUrl: struct {
-						Url string `json:"url,omitempty"`
-					}{Url: conversation.FileData},
+			for _, attachment := range attachments {
+				var contentWithFileData openrouter.RequestMessageContentWithFileData
+				if h.imgRegex.MatchString(attachment.FileData) {
+					contentWithFileData = openrouter.RequestMessageContentWithFileData{
+						Type: "image_url",
+						ImageUrl: struct {
+							Url string `json:"url,omitempty"`
+						}{Url: attachment.FileData},
+					}
+				} else if h.pdfRegex.MatchString(attachment.FileData) {
+					contentWithFileData = openrouter.RequestMessageContentWithFileData{
+						Type: "file",
+						File: struct {
+							Name string `json:"filename,omitempty"`
+							Data string `json:"file_data,omitempty"`
+						}{
+							Name: attachment.FileName,
+							Data: attachment.FileData,
+						},
+					}
 				}
-			} else if h.pdfRegex.MatchString(conversation.FileData) {
-				contentWithFileData = openrouter.RequestMessageContentWithFileData{
-					Type: "file",
-					File: struct {
-						Name string `json:"filename,omitempty"`
-						Data string `json:"file_data,omitempty"`
-					}{
-						Name: conversation.FileName,
-						Data: conversation.FileData,
-					},
-				}
+				messageToAppend.ContentWithFileData = append(messageToAppend.ContentWithFileData, contentWithFileData)
 			}
-			messageToAppend.ContentWithFileData = append(messageToAppend.ContentWithFileData, contentWithFileData)
 			openRouterRequest.Messages = append(openRouterRequest.Messages, messageToAppend)
 		} else if strings.TrimSpace(conversation.Content) != "" {
 			openRouterRequest.Messages = append(openRouterRequest.Messages, openrouter.RequestMessage{
@@ -197,7 +213,7 @@ func (h *HelperService) ConvertConversationMarkdownToHtmlAndSendToUserSessionCha
 	userSessionKey := h.GenerateUserSessionKey(userId, clientSignal.UiSid)
 	conversationsChannel := make(chan []models.ChatConversation)
 
-	go h.dbService.GetChatConversationsWithoutFileData(userId, clientSignal.SessionId, conversationsChannel)
+	go h.dbService.GetChatConversations(userId, clientSignal.SessionId, conversationsChannel)
 	conversations := <-conversationsChannel
 
 	if len(conversations) != 0 {
@@ -226,45 +242,6 @@ func (h *HelperService) ConvertConversationMarkdownToHtmlAndSendToUserSessionCha
 func (h *HelperService) ConvertConversationMarkdownsToHtml(conversations []models.ChatConversation, channel chan<- models.ChatConversationMarkdownToHtml) {
 	defer close(channel)
 	for _, conversation := range conversations {
-		// 	if conversation.Role == "assistant" {
-		// 		conversation.Content = "```" + `mermaid
-		// 	graph TD
-		// subgraph Client_Side [User Access]
-		//     User((User))
-		// end
-
-		// subgraph Edge_Location [Content Delivery]
-		//     CF[AWS CloudFront]
-		//     S3[(AWS S3 Assets)]
-		// end
-
-		// subgraph Public_Subnet [Entry Point]
-		//     AGW[AWS API Gateway]
-		// end
-
-		// subgraph Private_Subnet [Compute & Data]
-		//     ALB[AWS Application Load Balancer]
-		//     Lambda[AWS Lambda]
-		//     DocDB[(AWS DocumentDB)]
-		// end
-
-		// %% Flow Connections
-		// User -->|Requests Content/API| CF
-		// CF -->|Fetch Static Assets| S3
-		// CF -->|Forward API Calls| AGW
-		// AGW --> ALB
-		// ALB --> Lambda
-		// Lambda -->|Query/Write| DocDB
-
-		// %% Styling
-		// style CF fill:#FF9900,stroke:#232F3E,color:white
-		// style S3 fill:#3F8624,stroke:#232F3E,color:white
-		// style AGW fill:#8C3123,stroke:#232F3E,color:white
-		// style ALB fill:#8C3123,stroke:#232F3E,color:white
-		// style Lambda fill:#FF9900,stroke:#232F3E,color:white
-		// style DocDB fill:#3156CF,stroke:#232F3E,color:white
-		// 	` + "\n```"
-		// 	}
 		var buf bytes.Buffer
 		md := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.DefinitionList,
 			extension.Footnote, extension.Typographer, extension.CJK, &mermaid.Extender{
@@ -328,7 +305,12 @@ func (h *HelperService) GenerateManualCode(digits int) (string, error) {
 func (h *HelperService) GenerateOpenRouterImageGenerationRequest(userId string, clientSignal models.ClientSignals) (openrouter.ImageGenerationRequest, string) {
 	errToRet := ""
 	conversationsChannel := make(chan []models.ChatConversation)
+	attachmentChannel := make(chan []models.ChatAttachment)
 	go h.dbService.GetChatConversations(userId, clientSignal.SessionId, conversationsChannel)
+	go h.dbService.GetChatAttachmentsFileData(models.ChatAttachmentDataRequest{
+		SessionId: clientSignal.SessionId,
+		UserId:    userId,
+	}, attachmentChannel)
 	conversations := <-conversationsChannel
 
 	openRouterRequest := openrouter.ImageGenerationRequest{
@@ -336,12 +318,24 @@ func (h *HelperService) GenerateOpenRouterImageGenerationRequest(userId string, 
 		Stream: false,
 		Model:  clientSignal.ModelId,
 	}
+
+	attachments := <-attachmentChannel
+	conversationIdToAttachmentMap := make(map[int][]models.ChatAttachment)
+
+	for _, attachment := range attachments {
+		if strings.TrimSpace(attachment.FileData) == "" {
+			continue
+		}
+		conversationIdToAttachmentMap[attachment.ConversationId] = append(conversationIdToAttachmentMap[attachment.ConversationId], attachment)
+	}
+
 	// fmt.Printf("Enter here conversations %v\n ", conversations)
 	if len(conversations) <= 2 && strings.TrimSpace(clientSignal.Prompt) == "" { //Retry
 		openRouterRequest.Prompt = conversations[0].Content
-	} else {
-		for _, conversation := range conversations {
-			if strings.TrimSpace(conversation.FileData) != "" {
+	}
+	for _, conversation := range conversations {
+		if attachments, ok := conversationIdToAttachmentMap[conversation.Id]; ok {
+			for _, attachment := range attachments {
 				openRouterRequest.InputReference = append(openRouterRequest.InputReference, struct {
 					Type     string `json:"type"`
 					ImageUrl struct {
@@ -351,7 +345,7 @@ func (h *HelperService) GenerateOpenRouterImageGenerationRequest(userId string, 
 					Type: "image_url",
 					ImageUrl: struct {
 						Url string `json:"url"`
-					}{Url: conversation.FileData},
+					}{Url: attachment.FileData},
 				})
 			}
 		}

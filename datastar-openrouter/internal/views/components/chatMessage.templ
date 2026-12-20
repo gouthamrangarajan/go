@@ -23,7 +23,7 @@ templ ChatMessage(message models.ChatConversation, stream bool) {
 					id={ "markdownToHtml_" + strconv.Itoa(message.Id) }
 				></div>
 			}
-			@ChatMessageFileData(message, stream)
+			@ChatMessageFileData(message)
 			if message.Role=="assistant" && stream {
 				<span
 					class="animate-pulse opacity-80 text-sm"
@@ -105,67 +105,58 @@ templ ChatMessageRoleLogo(id int, role string) {
 	}
 }
 
-templ ChatMessageFileData(message models.ChatConversation, stream bool) {
-	{{ messageIdStr := strconv.Itoa(message.Id) }}
-	if message.FileName!="" {
-		switch  {
-			case  strings.HasSuffix(strings.ToLower(message.FileName),".pdf"):
-				<p
-					class="font-semibold flex gap-1 cursor-pointer relative"
-				>
-					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
-						<path fill-rule="evenodd" d="M15.621 4.379a3 3 0 0 0-4.242 0l-7 7a3 3 0 0 0 4.241 4.243h.001l.497-.5a.75.75 0 0 1 1.064 1.057l-.498.501-.002.002a4.5 4.5 0 0 1-6.364-6.364l7-7a4.5 4.5 0 0 1 6.368 6.36l-3.455 3.553A2.625 2.625 0 1 1 9.52 9.52l3.45-3.451a.75.75 0 1 1 1.061 1.06l-3.45 3.451a1.125 1.125 0 0 0 1.587 1.595l3.454-3.553a3 3 0 0 0 0-4.242Z" clip-rule="evenodd"></path>
-					</svg>
-					<span>{ message.FileName }</span>
-				</p>
-			case message.FileData!="":
-				<img
-					src={ templ.SafeURL(message.FileData) }
-					id={ "image_" + messageIdStr }
-					alt={ ` image for ` + messageIdStr }
-					class="w-full h-full"
-				/>
-			case message.FileData=="" && stream:
-				<img
-					style="display:none"
-					id={ "image_" + messageIdStr }
-					alt={ ` image for ` + messageIdStr }
-					class="w-full h-full"
-				/>
-			case  message.FileData=="" && !stream:
-				<p
-					class="font-semibold flex gap-1 relative"
-					data-signals={ `{showImage_` +messageIdStr + `:false,
-								imageFetched_` + messageIdStr + `:false }` }
-					data-on:mouseenter={ `if(!$imageFetched_` + messageIdStr + `){
-										$messageIdToFetchImage=` + messageIdStr + `;@post('/image');}
-									 else{$showImage_` + messageIdStr + `=true;}` }
-					data-on:mouseleave__viewtransition={ `$showImage_` + messageIdStr + `=false` }
-					data-on:click__outside__viewtransition={ `$showImage_` + messageIdStr + `=false` }
-					data-indicator={ `_fetchingImage_` + messageIdStr }
-					data-class={ `{'animate-pulse cursor-wait':$_fetchingImage_` + messageIdStr + `,'cursor-pointer':!$_fetchingImage_` + messageIdStr + `}` }
-				>
-					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
-						<path fill-rule="evenodd" d="M15.621 4.379a3 3 0 0 0-4.242 0l-7 7a3 3 0 0 0 4.241 4.243h.001l.497-.5a.75.75 0 0 1 1.064 1.057l-.498.501-.002.002a4.5 4.5 0 0 1-6.364-6.364l7-7a4.5 4.5 0 0 1 6.368 6.36l-3.455 3.553A2.625 2.625 0 1 1 9.52 9.52l3.45-3.451a.75.75 0 1 1 1.061 1.06l-3.45 3.451a1.125 1.125 0 0 0 1.587 1.595l3.454-3.553a3 3 0 0 0 0-4.242Z" clip-rule="evenodd"></path>
-					</svg>
-					<span>{ message.FileName }</span>
-					<img
-						style="display:none;"
-						id={ "image_" + messageIdStr }
-					/>
-				</p>
+templ ChatMessageFileData(message models.ChatConversation) {
+	{{ conversationIdStr := strconv.Itoa(message.Id) }}
+	<div class="flex gap-3 items-center flex-wrap" id={ `attachmentsDiv_` + conversationIdStr }>
+		for _,attachment := range message.Attachments {
+			{{ attachmentIdStr := strconv.Itoa(attachment.AttachmentId) }}
+			switch  {
+				case  strings.HasSuffix(strings.ToLower(attachment.FileName),".pdf"):
+					<p
+						class="font-semibold flex gap-1 cursor-pointer relative"
+					>
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
+							<path fill-rule="evenodd" d="M15.621 4.379a3 3 0 0 0-4.242 0l-7 7a3 3 0 0 0 4.241 4.243h.001l.497-.5a.75.75 0 0 1 1.064 1.057l-.498.501-.002.002a4.5 4.5 0 0 1-6.364-6.364l7-7a4.5 4.5 0 0 1 6.368 6.36l-3.455 3.553A2.625 2.625 0 1 1 9.52 9.52l3.45-3.451a.75.75 0 1 1 1.061 1.06l-3.45 3.451a1.125 1.125 0 0 0 1.587 1.595l3.454-3.553a3 3 0 0 0 0-4.242Z" clip-rule="evenodd"></path>
+						</svg>
+						<span>{ attachment.FileName }</span>
+					</p>
+				default:
+					<p
+						class="font-semibold flex gap-1 relative"
+						data-signals={ `{showImage_` +attachmentIdStr + `:false,
+								imageFetched_` + attachmentIdStr + `:false }` }
+						data-on:mouseenter={ `if(!$imageFetched_` + attachmentIdStr + `){
+										$attachmentIdToFetchImage=` + attachmentIdStr + `;
+										$conversationIdToFetchImage=` + conversationIdStr + `;
+										@post('/image');}
+									 else{$showImage_` + attachmentIdStr + `=true;}` }
+						data-on:mouseleave__viewtransition={ `$showImage_` + attachmentIdStr + `=false` }
+						data-on:click__outside__viewtransition={ `$showImage_` + attachmentIdStr + `=false` }
+						data-indicator={ `_fetchingImage_` + attachmentIdStr }
+						data-class={ `{'animate-pulse cursor-wait':$_fetchingImage_` + attachmentIdStr + `,'cursor-pointer':!$_fetchingImage_` + attachmentIdStr + `}` }
+					>
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-5">
+							<path fill-rule="evenodd" d="M15.621 4.379a3 3 0 0 0-4.242 0l-7 7a3 3 0 0 0 4.241 4.243h.001l.497-.5a.75.75 0 0 1 1.064 1.057l-.498.501-.002.002a4.5 4.5 0 0 1-6.364-6.364l7-7a4.5 4.5 0 0 1 6.368 6.36l-3.455 3.553A2.625 2.625 0 1 1 9.52 9.52l3.45-3.451a.75.75 0 1 1 1.061 1.06l-3.45 3.451a1.125 1.125 0 0 0 1.587 1.595l3.454-3.553a3 3 0 0 0 0-4.242Z" clip-rule="evenodd"></path>
+						</svg>
+						<span>{ attachment.FileName }</span>
+						<img
+							style="display:none;"
+							id={ "image_" + attachmentIdStr }
+						/>
+					</p>
+			}
 		}
-	}
+	</div>
 }
 
-templ ChatMessageImageDisplayOnHover(message models.ChatConversation) {
-	{{ messageIdStr := strconv.Itoa(message.Id) }}
+templ ChatMessageImageDisplayOnHover(attachment models.ChatAttachment) {
+	{{ attachmentIdStr := strconv.Itoa(attachment.AttachmentId) }}
 	<img
 		class="w-auto h-auto max-w-screen max-h-screen absolute top-0 left-0 animate-image z-10 rounded shadow origin-top"
-		src={ templ.SafeURL(message.FileData) }
-		id={ "image_" + messageIdStr }
-		alt={ ` image for ` + messageIdStr }
-		data-show={ `$showImage_` + messageIdStr }
+		src={ templ.SafeURL(attachment.FileData) }
+		id={ "image_" + attachmentIdStr }
+		alt={ ` image for ` + attachment.FileName }
+		data-show={ `$showImage_` + attachmentIdStr }
 	/>
 }
 

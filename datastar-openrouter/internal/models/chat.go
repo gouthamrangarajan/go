@@ -8,13 +8,12 @@ type ChatSession struct {
 	ImageGeneration bool
 }
 type ChatConversation struct {
-	Id        int
-	SessionId int
-	Content   string
-	Role      string
-	ModelId   string
-	FileName  string
-	FileData  string
+	Id          int
+	SessionId   int
+	Content     string
+	Role        string
+	ModelId     string
+	Attachments []ChatAttachment
 }
 
 type UpdateChatConversation struct {
@@ -43,4 +42,11 @@ type GetConversationRequest struct {
 	UserId         string
 	ConversationId int
 	SessionId      int
+}
+
+type ChatAttachment struct {
+	AttachmentId   int
+	ConversationId int
+	FileName       string
+	FileData       string
 }

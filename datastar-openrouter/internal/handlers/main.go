@@ -65,7 +65,7 @@ func (h *MainHandler) HandleMainPage(responseWriter http.ResponseWriter, request
 	}
 
 	chatConversationChannel := make(chan []models.ChatConversation)
-	go h.dbService.GetChatConversationsWithoutMessageAndFileData(userId, sessionId, chatConversationChannel)
+	go h.dbService.GetChatConversationsWithoutContent(userId, sessionId, chatConversationChannel)
 
 	chatConversations := <-chatConversationChannel
 

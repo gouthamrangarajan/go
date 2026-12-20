@@ -31,3 +31,10 @@ type ChatConversationMarkdownToHtml struct {
 	ConversationId int
 	Html           string
 }
+
+type ChatAttachmentDataRequest struct {
+	SessionId      int
+	ConversationId int
+	AttachmentId   int
+	UserId         string
+}

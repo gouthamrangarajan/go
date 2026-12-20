@@ -267,6 +267,9 @@
   .bottom-18 {
     bottom: calc(var(--spacing) * 18);
   }
+  .bottom-42 {
+    bottom: calc(var(--spacing) * 42);
+  }
   .left-0 {
     left: calc(var(--spacing) * 0);
   }
@@ -1492,6 +1495,11 @@
   .lg\:bottom-10 {
     @media (width >= 64rem) {
       bottom: calc(var(--spacing) * 10);
+    }
+  }
+  .lg\:bottom-34 {
+    @media (width >= 64rem) {
+      bottom: calc(var(--spacing) * 34);
     }
   }
   .lg\:left-1 {

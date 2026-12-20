@@ -52,22 +52,26 @@ func (h *FileHandler) HandleGetImage(responseWriter http.ResponseWriter, request
 	datastar.ReadSignals(request, &clientSignal)
 	userSessionKey := h.helperService.GenerateUserSessionKey(userId, clientSignal.UiSid)
 
-	fileDataChannel := make(chan models.ChatConversation)
-	go h.dbService.GetChatConversationFileData(models.GetConversationRequest{SessionId: clientSignal.SessionId,
-		ConversationId: clientSignal.MessageIdToFetchImage, UserId: userId}, fileDataChannel)
+	fileDataChannel := make(chan []models.ChatAttachment)
+	go h.dbService.GetChatAttachmentsFileData(models.ChatAttachmentDataRequest{
+		SessionId:      clientSignal.SessionId,
+		ConversationId: clientSignal.ConversationIdToFetchImage,
+		AttachmentId:   clientSignal.AttachmentIdToFetchImage,
+		UserId:         userId,
+	}, fileDataChannel)
 
-	converstationWithFileData := <-fileDataChannel
-	if converstationWithFileData.FileData != "" {
+	attachmentsWithFileData := <-fileDataChannel
+	if len(attachmentsWithFileData) > 0 && attachmentsWithFileData[0].FileData != "" {
 		imageDataBuffer := new(bytes.Buffer)
-		components.ChatMessageImageDisplayOnHover(converstationWithFileData).Render(context.Background(), imageDataBuffer)
+		components.ChatMessageImageDisplayOnHover(attachmentsWithFileData[0]).Render(context.Background(), imageDataBuffer)
 		if userSession, userSessionExists := h.uisidMap.Load(userSessionKey); userSessionExists {
 			userSession.(chan models.LongSSEData) <- models.LongSSEData{
 				Content: imageDataBuffer.String(),
 			}
 			userSession.(chan models.LongSSEData) <- models.LongSSEData{
 				IsSignal: true,
-				Content: `{showImage_` + strconv.Itoa(clientSignal.MessageIdToFetchImage) + `:true,
-							imageFetched_` + strconv.Itoa(clientSignal.MessageIdToFetchImage) + `:true}`,
+				Content: `{showImage_` + strconv.Itoa(clientSignal.AttachmentIdToFetchImage) + `:true,
+							imageFetched_` + strconv.Itoa(clientSignal.AttachmentIdToFetchImage) + `:true}`,
 			}
 		}
 	}
@@ -77,71 +81,72 @@ func (h *FileHandler) HandleFileUpload(responseWriter http.ResponseWriter, reque
 	userId := request.Context().Value(h.userIdKey).(string)
 	var clientSignal models.ClientSignals
 	datastar.ReadSignals(request, &clientSignal)
-	if len(clientSignal.FileData) != 1 {
+	if len(clientSignal.FileData) == 0 {
 		http.Error(responseWriter, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	fileDataForRegex := "data:" + clientSignal.FileData[0].Mime + ";base64," + clientSignal.FileData[0].Contents
-	fileName := clientSignal.FileData[0].Name
-	imgMatches := h.imgRegex.FindStringSubmatch(fileDataForRegex)
-	pdfMatches := h.pdfRegex.FindStringSubmatch(fileDataForRegex)
-
-	userSessionKey := h.helperService.GenerateUserSessionKey(userId, clientSignal.UiSid)
-	if userSession, userSessionExists := h.uisidMap.Load(userSessionKey); userSessionExists {
-		if (clientSignal.FileData[0].Mime == "application/pdf" && len(pdfMatches) != 2) ||
-			(clientSignal.FileData[0].Mime != "application/pdf" && len(imgMatches) != 4) {
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content:  "{fileData:'',fileUploading:false}",
-				IsSignal: true,
-			}
-			fileName = ""
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content: "Invalid file type. Please upload an file with type (JPG, PNG, WEBP, GIF, PDF)",
-				IsError: true,
-			}
-			return
-		}
-		decodedBytes, err := base64.StdEncoding.DecodeString(clientSignal.FileData[0].Contents)
-		if err != nil || len(decodedBytes) > 6*1024*1024 {
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content:  "{fileData:'',fileUploading:false}",
-				IsSignal: true,
-			}
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content: "File too large. Please upload a file smaller than 6 MB.",
-				IsError: true,
-			}
-			fileName = ""
-			return
-		}
-		bytesBuffer := new(bytes.Buffer)
-		components.FileAttachmentDisplay(fileName).Render(context.Background(), bytesBuffer)
-		userSession.(chan models.LongSSEData) <- models.LongSSEData{
-			Content:           bytesBuffer.String(),
-			UseViewTransition: true,
-		}
-		userSession.(chan models.LongSSEData) <- models.LongSSEData{
-			Content:  "{fileUploading:false}",
-			IsSignal: true,
-		}
-	}
+	h.validateFileDataAndUpdateUI(userId, clientSignal)
 }
 
 func (h *FileHandler) HandleRemoveUploadedFile(responseWriter http.ResponseWriter, request *http.Request) {
 	userId := request.Context().Value(h.userIdKey).(string)
 	var clientSignal models.ClientSignals
 	datastar.ReadSignals(request, &clientSignal)
-	bytesBuffer := new(bytes.Buffer)
 
+	h.validateFileDataAndUpdateUI(userId, clientSignal)
+}
+
+func (h *FileHandler) validateFileDataAndUpdateUI(userId string, clientSignal models.ClientSignals) {
 	userSessionKey := h.helperService.GenerateUserSessionKey(userId, clientSignal.UiSid)
+	fileNames := []string{}
 	if userSession, userSessionExists := h.uisidMap.Load(userSessionKey); userSessionExists {
-		components.FileAttachmentDisplay("").Render(context.Background(), bytesBuffer)
+		for idx, fileData := range clientSignal.FileData {
+			if idx > 2 {
+				break
+			}
+
+			fileDataForRegex := "data:" + fileData.Mime + ";base64," + fileData.Contents
+			imgMatches := h.imgRegex.FindStringSubmatch(fileDataForRegex)
+			pdfMatches := h.pdfRegex.FindStringSubmatch(fileDataForRegex)
+
+			if (fileData.Mime == "application/pdf" && len(pdfMatches) != 2) ||
+				(fileData.Mime != "application/pdf" && len(imgMatches) != 4) {
+				userSession.(chan models.LongSSEData) <- models.LongSSEData{
+					Content:  "{fileData:'',fileUploading:false}",
+					IsSignal: true,
+				}
+				userSession.(chan models.LongSSEData) <- models.LongSSEData{
+					Content: "Invalid file type. Please upload an file with type (JPG, PNG, WEBP, GIF, PDF)",
+					IsError: true,
+				}
+				fileNames = []string{}
+				return
+			}
+
+			decodedBytes, err := base64.StdEncoding.DecodeString(fileData.Contents)
+			if err != nil || len(decodedBytes) > 6*1024*1024 {
+				userSession.(chan models.LongSSEData) <- models.LongSSEData{
+					Content:  "{fileData:'',fileUploading:false}",
+					IsSignal: true,
+				}
+				userSession.(chan models.LongSSEData) <- models.LongSSEData{
+					Content: "File too large. Please upload a file smaller than 6 MB.",
+					IsError: true,
+				}
+				fileNames = []string{}
+				return
+			}
+			fileNames = append(fileNames, fileData.Name)
+		}
+		fileNamesDisplayBuffer := new(bytes.Buffer)
+		components.FileAttachmentDisplay(fileNames).Render(context.Background(), fileNamesDisplayBuffer)
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
-			Content:           bytesBuffer.String(),
+			Content:           fileNamesDisplayBuffer.String(),
+			Mode:              datastar.WithModeOuter(),
 			UseViewTransition: true,
 		}
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
-			Content:  "{fileData:'',fileUploading:false}",
+			Content:  "{fileUploading:false}",
 			IsSignal: true,
 		}
 	}

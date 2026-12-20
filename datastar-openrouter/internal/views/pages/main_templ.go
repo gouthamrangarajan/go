@@ -56,9 +56,10 @@ func Main(model models.UIMainModel) templ.Component {
                             showDeleteModal:false,showSyncDeviceModal:false,sessionIdToDelete:0,
                             webSearch:` + strconv.FormatBool(model.AllowWebSearch) + `,
                             imageGeneration:` + strconv.FormatBool(model.ImageGeneration) + `,
-							fileUploading:false,messageIdToFetchImage:0,_showGoToLastMessage:false }`).Resolve(ctx)
+							fileUploading:false,conversationIdToFetchImage:0,attachmentIdToFetchImage:0,
+							_showGoToLastMessage:false }`).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages/main.templ`, Line: 22, Col: 80}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/pages/main.templ`, Line: 23, Col: 36}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
