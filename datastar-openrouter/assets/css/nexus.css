@@ -846,9 +846,6 @@
   .h-40 {
     height: calc(var(--spacing) * 40);
   }
-  .h-52 {
-    height: calc(var(--spacing) * 52);
-  }
   .h-84 {
     height: calc(var(--spacing) * 84);
   }
