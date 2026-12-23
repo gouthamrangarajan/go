@@ -133,7 +133,7 @@ templ modelComboBox(aiModelsGrouped []models.AIModelsProviderGrouped) {
 						class={ `appearance-none outline-none flex-1
 								 placeholder:text-slate-600 dark:placeholder:text-slate-400` }
 						data-indicator="_searchingModels"
-						data-on:keyup__debounce.500ms__viewtransition="@post('/models/search',{openWhenHidden:true})"
+						data-on:keyup__debounce.500ms="@post('/models/search',{openWhenHidden:true})"
 						placeholder="Search models..."
 					/>
 					@shared.Loader("$_searchingModels")
