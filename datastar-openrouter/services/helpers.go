@@ -8,6 +8,7 @@ import (
 	"datastar-openrouter/services/voyage"
 	"encoding/binary"
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
@@ -355,9 +356,11 @@ func (h *HelperService) GenerateOpenRouterImageGenerationRequest(userId string, 
 	return openRouterRequest, errToRet
 }
 
-func (h *HelperService) IsMobile(clientHintUserAgentMobileHeader string, userAgentHeader string) bool {
+func (h *HelperService) IsMobile(r *http.Request) bool {
+	// fmt.Printf("User-Agent: %s\n", r.UserAgent())
+	// fmt.Printf("Sec-CH-UA-Mobile: %s\n", r.Header.Get("Sec-CH-UA-Mobile"))
 	// 1. Check modern browser Client Hint
-	switch clientHintUserAgentMobileHeader {
+	switch r.Header.Get("Sec-CH-UA-Mobile") {
 	case "?1":
 		return true
 	case "?0":
@@ -365,7 +368,7 @@ func (h *HelperService) IsMobile(clientHintUserAgentMobileHeader string, userAge
 	}
 
 	// 2. Fallback to classic User-Agent string parsing
-	ua := strings.ToLower(userAgentHeader)
+	ua := strings.ToLower(r.UserAgent())
 	for _, token := range []string{"mobi", "android", "iphone", "ipad", "ipod"} {
 		if strings.Contains(ua, token) {
 			return true

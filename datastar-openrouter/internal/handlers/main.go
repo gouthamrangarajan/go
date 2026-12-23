@@ -171,10 +171,7 @@ func (h *MainHandler) HandleModelsSearch(responseWriter http.ResponseWriter, req
 		http.Error(responseWriter, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-
-	clientHintUserAgentMobileHeader := request.Header.Get("Sec-CH-UA-Mobile")
-	userAgentHeader := request.UserAgent()
-
+	isMobile := h.helperService.IsMobile(request)
 	var clientSignal models.ClientSignals
 	datastar.ReadSignals(request, &clientSignal)
 
@@ -185,7 +182,7 @@ func (h *MainHandler) HandleModelsSearch(responseWriter http.ResponseWriter, req
 		components.ModelList(aiModelsGroupedWithProvider).Render(context.Background(), dataBuffer)
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
 			Content:           dataBuffer.String(),
-			UseViewTransition: !h.helperService.IsMobile(clientHintUserAgentMobileHeader, userAgentHeader),
+			UseViewTransition: !isMobile,
 			Mode:              datastar.WithModeOuter(),
 		}
 	}
