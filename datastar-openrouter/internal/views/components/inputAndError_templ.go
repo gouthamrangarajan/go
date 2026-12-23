@@ -159,7 +159,7 @@ func GoToLastMessageButtonPromptInputsAndErrorUI(aiModelsGrouped []models.AIMode
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\" data-on:click__outside__viewtransition=\"$_showAiModelsComboBox=false\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\" data-on:click__outside=\"if($_showAiModelsComboBox) $_showAiModelsComboBox=false\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

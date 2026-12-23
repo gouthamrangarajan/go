@@ -375,7 +375,7 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 	userSession, userSessionExists := p.uisidMap.Load(userSessionKey)
 
 	aiModelsChannel := make(chan []models.AIModel)
-	go p.dbService.GetAiModels(aiModelsChannel)
+	go p.dbService.GetAllAiModels(aiModelsChannel)
 	allAiModels := <-aiModelsChannel
 
 	for msg := range openRouterChannel {

@@ -69,7 +69,7 @@ templ GoToLastMessageButtonPromptInputsAndErrorUI(aiModelsGrouped []models.AIMod
 				class="flex flex-col  items-start w-full gap-1 relative lg:flex-row lg:justify-between lg:items-center"
 				data-signals={ `{searchAiModel:'',modelId:'`+aiModelsGrouped[0].Models[0].ModelId+`',
 						_modelName:'`+aiModelsGrouped[0].Models[0].DisplayName+`'}` }
-				data-on:click__outside__viewtransition="$_showAiModelsComboBox=false"
+				data-on:click__outside="if($_showAiModelsComboBox) $_showAiModelsComboBox=false"
 			>
 				@modelComboBox(aiModelsGrouped)
 				<div class="flex items-center justify-end gap-2 w-full">

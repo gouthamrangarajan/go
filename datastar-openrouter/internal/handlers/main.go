@@ -100,7 +100,7 @@ func (h *MainHandler) HandleMainPage(responseWriter http.ResponseWriter, request
 func (h *MainHandler) getAndTransformAIModels(srchTxt string) []models.AIModelsProviderGrouped {
 	srchTxt = strings.TrimSpace(strings.ToLower(srchTxt))
 	aiModelsChannel := make(chan []models.AIModel)
-	go h.dbService.GetAiModels(aiModelsChannel)
+	go h.dbService.GetActiveAiModels(aiModelsChannel)
 	aiModels := <-aiModelsChannel
 	aiModelsGroupedWithProvider := []models.AIModelsProviderGrouped{}
 	aiModelsGroupedWithProviderIndexMap := map[string]int{}
@@ -181,7 +181,7 @@ func (h *MainHandler) HandleModelsSearch(responseWriter http.ResponseWriter, req
 		components.ModelList(aiModelsGroupedWithProvider).Render(context.Background(), dataBuffer)
 		userSession.(chan models.LongSSEData) <- models.LongSSEData{
 			Content:           dataBuffer.String(),
-			UseViewTransition: true,
+			UseViewTransition: !h.helperService.IsMobile(request),
 			Mode:              datastar.WithModeOuter(),
 		}
 	}

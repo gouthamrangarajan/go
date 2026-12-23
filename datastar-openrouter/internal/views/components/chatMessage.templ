@@ -131,7 +131,7 @@ templ ChatMessageFileData(message models.ChatConversation) {
 										@post('/image');}
 									 else{$showImage_` + attachmentIdStr + `=true;}` }
 						data-on:mouseleave__viewtransition={ `$showImage_` + attachmentIdStr + `=false` }
-						data-on:click__outside__viewtransition={ `$showImage_` + attachmentIdStr + `=false` }
+						data-on:click__outside={ `$showImage_` + attachmentIdStr + `=false` }
 						data-indicator={ `_fetchingImage_` + attachmentIdStr }
 						data-class={ `{'animate-pulse cursor-wait':$_fetchingImage_` + attachmentIdStr + `,'cursor-pointer':!$_fetchingImage_` + attachmentIdStr + `}` }
 					>
