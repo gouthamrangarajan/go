@@ -431,7 +431,7 @@ func modelComboBox(aiModelsGrouped []models.AIModelsProviderGrouped) templ.Compo
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "\" data-indicator=\"_searchingModels\" data-on:keyup__debounce.500ms=\"@post('/models/search',{openWhenHidden:true})\" placeholder=\"Search models...\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "\" data-indicator=\"_searchingModels\" data-on:keyup__debounce.500ms=\"@post('/models/search',{openWhenHidden:true,filterSignals:{exclude:/fileData/}})\" placeholder=\"Search models...\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
