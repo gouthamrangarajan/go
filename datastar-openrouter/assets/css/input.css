@@ -142,3 +142,18 @@
         transform: translateX(0);
     }
 }
+
+.animate-opacity {
+    animation: opacity 0.6s var(--ease-elastic-out-5);
+}
+
+@keyframes opacity {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+
+}

@@ -323,7 +323,7 @@ func modelComboBox(aiModelsGrouped []models.AIModelsProviderGrouped) templ.Compo
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "><div class=\"w-80 z-10 absolute bottom-18 left-3 rounded-lg border-2 border-gray-300 dark:border-gray-600 lg:left-1 lg:bottom-10 lg:w-88\" style=\"display:none;\" data-show=\"$_showAiModelsComboBox\"><div class=\"h-7 w-full rounded-t-lg bg-light-secondary dark:bg-dark-secondary\"></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "><div class=\"w-80 z-10 animate-opacity absolute bottom-18 left-3 rounded-lg border-2 border-gray-300 dark:border-gray-600 lg:left-1 lg:bottom-10 lg:w-88\" style=\"display:none;\" data-show=\"$_showAiModelsComboBox\"><div class=\"h-7 w-full rounded-t-lg bg-light-secondary dark:bg-dark-secondary\"></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -461,7 +461,7 @@ func modelComboBox(aiModelsGrouped []models.AIModelsProviderGrouped) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div></div><button type=\"button\" class=\"appearance-none outline-none cursor-pointer py-1 px-3 w-80 flex items-center gap-1\" data-on:click__stop__viewtransition=\"$_showAiModelsComboBox=!$_showAiModelsComboBox\" aria-label=\"Select AI Model\"><span class=\"flex-1 text-left\" data-text=\"$_modelName\"></span> <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\" fill=\"currentColor\" class=\"size-5 mr-1\"><path fill-rule=\"evenodd\" d=\"M9.47 6.47a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06L10 8.06l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25Z\" clip-rule=\"evenodd\"></path></svg></button></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div></div><button type=\"button\" class=\"appearance-none outline-none cursor-pointer py-1 px-3 w-80 flex items-center gap-1\" data-on:click__stop=\"$_showAiModelsComboBox=!$_showAiModelsComboBox\" aria-label=\"Select AI Model\"><span class=\"flex-1 text-left\" data-text=\"$_modelName\"></span> <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\" fill=\"currentColor\" class=\"size-5 mr-1\"><path fill-rule=\"evenodd\" d=\"M9.47 6.47a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 1 1-1.06 1.06L10 8.06l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25Z\" clip-rule=\"evenodd\"></path></svg></button></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
