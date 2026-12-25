@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/starfederation/datastar-go/datastar"
 )
@@ -64,7 +65,10 @@ func (s *SyncHandler) HandleGenerateSyncCode(responseWriter http.ResponseWriter,
 	if val, err = s.helperService.GenerateManualCode(8); err != nil {
 		val = "12345768"
 	}
-	s.userIdCodeMap.Store(userId, val)
+	s.userIdCodeMap.Store(userId, struct {
+		Code    string
+		Expires time.Time
+	}{Code: val, Expires: time.Now().Add(5 * time.Minute)})
 	// fmt.Printf("Generated new sync code for user %s: %s\n", userId, val)
 	// if !loaded {
 	// 	fmt.Printf("Unable to store Generated new sync code for user %s:\n", userId)
@@ -109,7 +113,12 @@ func (s *SyncHandler) HandleVerifySyncCode(responseWriter http.ResponseWriter, r
 	userIdWhoGeneratedCode := ""
 	s.userIdCodeMap.Range(func(userIdInMap, value any) bool {
 		// fmt.Printf("checking userId and synccode in map %v:%v\n", userIdInMap.(string), value.(string))
-		if value.(string) == clientSignal.SyncCode {
+		valueTypeAsserted := value.(struct {
+			Code    string
+			Expires time.Time
+		})
+		if valueTypeAsserted.Code == clientSignal.SyncCode &&
+			time.Now().Before(valueTypeAsserted.Expires) {
 			userIdWhoGeneratedCode = userIdInMap.(string)
 			return false
 		}
