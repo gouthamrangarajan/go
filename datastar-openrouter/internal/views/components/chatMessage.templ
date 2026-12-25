@@ -14,10 +14,7 @@ templ ChatMessage(message models.ChatConversation, stream bool) {
 		@ChatMessageRoleLogo(message.Id, message.Role)
 		<div class="flex w-full flex-col" id={ "markdownToHtmlAndFileNameContainer_" + strconv.Itoa(message.Id) }>
 			if !stream {
-				<div
-					id={ "markdownToHtml_" + strconv.Itoa(message.Id) }
-					class="min-h-screen"
-				></div>
+				@chatMessageSkeletonLoader(message.Id)
 			} else {
 				<div
 					id={ "markdownToHtml_" + strconv.Itoa(message.Id) }
@@ -103,6 +100,13 @@ templ ChatMessageRoleLogo(id int, role string) {
 			<path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z" clip-rule="evenodd"></path>
 		</svg>
 	}
+}
+
+templ chatMessageSkeletonLoader(id int) {
+	<div
+		id={ "markdownToHtml_" + strconv.Itoa(id) }
+		class="  min-h-screen bg-dark/40 dark:bg-gray-50/40 animate-pulse rounded-lg"
+	></div>
 }
 
 templ ChatMessageFileData(message models.ChatConversation) {

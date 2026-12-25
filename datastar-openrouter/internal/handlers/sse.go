@@ -54,7 +54,6 @@ func (s *SSEHandler) HandleLongSSE(responseWriter http.ResponseWriter, request *
 
 	liveIndicatorTicker := time.NewTicker(5 * time.Second)
 	defer liveIndicatorTicker.Stop()
-
 	sse.PatchSignals([]byte(`{showErrorMessage:false}`))
 	for {
 		select {
