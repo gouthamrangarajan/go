@@ -105,8 +105,10 @@ templ ChatMessageRoleLogo(id int, role string) {
 templ chatMessageSkeletonLoader(id int) {
 	<div
 		id={ "markdownToHtml_" + strconv.Itoa(id) }
-		class="  min-h-screen bg-dark/40 dark:bg-gray-50/40 animate-pulse rounded-lg"
-	></div>
+		class="min-h-screen"
+	>
+		<div class="h-4 bg-dark/40 dark:bg-gray-50/40 rounded w-11/12 mt-1 animate-pulse"></div>
+	</div>
 }
 
 templ ChatMessageFileData(message models.ChatConversation) {
