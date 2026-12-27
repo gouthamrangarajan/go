@@ -72,6 +72,6 @@ func (c *Client) CreateChatCompletion(aiRequest CompletionsRequest, tools []Tool
 	if len(nonStreamResponse.Choices) == 0 {
 		return CompletionsResponse{}, fmt.Errorf("no choices in non-streaming response")
 	}
-
+	// fmt.Printf("Model Used: %s\n", nonStreamResponse.Model)
 	return nonStreamResponse, nil
 }

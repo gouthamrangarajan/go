@@ -20,7 +20,10 @@ func runAgent(client *openRouter.Client, messages []openRouter.RequestMessage) (
 		if err != nil {
 			return messages, fmt.Errorf("API error: %w", err)
 		}
-
+		if len(reply.Choices) == 0 {
+			fmt.Printf("No choices returned from API, continuing...\n")
+			continue
+		}
 		choice := reply.Choices[0]
 		messages = append(messages, openRouter.RequestMessage{
 			Role:       choice.Message.Role,
@@ -62,5 +65,6 @@ func runAgent(client *openRouter.Client, messages []openRouter.RequestMessage) (
 		fmt.Printf("\nAI: %s\n", choice.Message.Content)
 	}
 
-	return messages, fmt.Errorf("stopped: max %d steps reached", maxSteps)
+	fmt.Printf("\n[warning: max %d steps reached]\n", maxSteps)
+	return messages, nil
 }

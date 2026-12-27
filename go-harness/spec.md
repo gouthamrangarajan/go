@@ -47,7 +47,7 @@ Do not print the API key to stdout/stderr or in error messages.
 - If the user answers anything other than `y`/`yes`:
   return a tool result string `"error: user denied this action. Ask the user what to do instead."`
   — do NOT execute, do NOT return an empty string.
-- Set a session flag so the user can type `!allow <tool>` to stop being asked for that tool.
+- Set a session flag so the user can type `!allow {tool_name}` to stop being asked for that tool.
 
 ## 4. Order of checks for every tool call
 

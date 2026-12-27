@@ -33,11 +33,23 @@ func main() {
 		if err == io.EOF || strings.ToLower(prompt) == "/exit" {
 			break
 		}
+		if strings.ToLower(prompt) == "/clear" {
+			messages = messages[:1] // keep only the system message
+			fmt.Println("[history cleared]")
+			continue
+		}
+
 		fmt.Print("AI: ")
+		prev := len(messages)
 		messages = append(messages, openRouter.RequestMessage{Role: "user", Content: prompt})
 		messages, err = runAgent(client, messages)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
+			errMsg := strings.TrimSpace(strings.ToLower(err.Error()))
+			switch {
+			case strings.Contains(errMsg, "prompt injection"):
+				messages = messages[:prev]
+			}
 		}
 	}
 }
