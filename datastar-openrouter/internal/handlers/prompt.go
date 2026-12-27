@@ -513,7 +513,7 @@ func (p *PromptHandler) handleOpenRouterErrorMessage(errorMsgFromOpenRouter stri
 		}
 	case errorMsgFromOpenRouter != "" && strings.Contains(errNorm, "request an image or audio model directly"):
 		userSession <- models.LongSSEData{
-			Content: "This model can't generate images. Switch to an image generation model and try again.",
+			Content: "This model can\\'t generate images. Switch to an image generation model and try again.",
 			IsError: true,
 		}
 	default:
