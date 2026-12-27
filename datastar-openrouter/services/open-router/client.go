@@ -224,6 +224,7 @@ func (c *Client) CreateImageGeneration(aiRequest ImageGenerationRequest, channel
 		respBody, err := io.ReadAll(response.Body)
 		if err == nil {
 			fmt.Printf("Error in making openrouter image generation api call %v\n", string(respBody))
+			defaultVal.ErrorMessage = string(respBody)
 		}
 		channel <- defaultVal
 		return

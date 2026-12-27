@@ -118,7 +118,7 @@ func (h *HelperService) GenerateOpenRouterCompletionsRequest(userId string, clie
 	}
 	openRouterRequest.Modalities = []string{"text"}
 	if clientSignal.ImageGeneration {
-		openRouterRequest.Modalities = []string{"image"}
+		openRouterRequest.Modalities = []string{"image", "text"}
 		openRouterRequest.Stream = false
 	}
 	if clientSignal.WebSearch {
