@@ -507,7 +507,7 @@ func (p *PromptHandler) handleOpenRouterErrorMessage(errorMsgFromOpenRouter stri
 	switch {
 	case errorMsgFromOpenRouter != "" && strings.Contains(strings.ToLower(strings.TrimSpace(errorMsgFromOpenRouter)), "prompt injection"):
 		userSession <- models.LongSSEData{
-			Content: "Blocked by provider's safety filter. Try regenerating from an earlier message, or start a new session.",
+			Content: "Blocked by provider\\'s safety filter. Try regenerating from an earlier message, or start a new session.",
 			IsError: true,
 		}
 	default:
