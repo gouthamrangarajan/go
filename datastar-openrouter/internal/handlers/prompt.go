@@ -504,10 +504,16 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 }
 
 func (p *PromptHandler) handleOpenRouterErrorMessage(errorMsgFromOpenRouter string, userSession chan models.LongSSEData) {
+	errNorm := strings.ToLower(strings.TrimSpace(errorMsgFromOpenRouter))
 	switch {
-	case errorMsgFromOpenRouter != "" && strings.Contains(strings.ToLower(strings.TrimSpace(errorMsgFromOpenRouter)), "prompt injection"):
+	case errorMsgFromOpenRouter != "" && strings.Contains(errNorm, "prompt injection"):
 		userSession <- models.LongSSEData{
 			Content: "Blocked by provider\\'s safety filter. Try regenerating from an earlier message, or start a new session.",
+			IsError: true,
+		}
+	case errorMsgFromOpenRouter != "" && strings.Contains(errNorm, "request an image or audio model directly"):
+		userSession <- models.LongSSEData{
+			Content: "This model can't generate images. Switch to an image generation model and try again.",
 			IsError: true,
 		}
 	default:
