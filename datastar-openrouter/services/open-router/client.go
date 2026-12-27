@@ -59,6 +59,7 @@ func (c *Client) CreateChatCompletion(aiRequest CompletionsRequest, channel chan
 		respBody, err := io.ReadAll(response.Body)
 		if err == nil {
 			fmt.Printf("Error in making openrouter message api call %v\n", string(respBody))
+			defaultVal.ErrorMessage = string(respBody)
 		}
 		channel <- defaultVal
 		return

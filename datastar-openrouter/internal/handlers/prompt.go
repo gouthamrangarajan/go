@@ -377,11 +377,12 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 	aiModelsChannel := make(chan []models.AIModel)
 	go p.dbService.GetAllAiModels(aiModelsChannel)
 	allAiModels := <-aiModelsChannel
-
+	errorMsgFromOpenRouter := ""
 	for msg := range openRouterChannel {
 		if msg.DeltaContent == "Error" {
 			fmt.Printf("Error in getting response from OpenRouter\n")
 			// handle error
+			errorMsgFromOpenRouter = msg.ErrorMessage
 			continue
 		}
 		modelMessageChat.Content += msg.DeltaContent
@@ -479,10 +480,7 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 					Selector: "#message-" + strconv.Itoa(modelMessageChat.Id),
 				}
 			}
-			userSession.(chan models.LongSSEData) <- models.LongSSEData{
-				Content: "Unable to get response from AI. Please try again, or switch to a different model.",
-				IsError: true,
-			}
+			p.handleOpenRouterErrorMessage(errorMsgFromOpenRouter, userSession.(chan models.LongSSEData))
 		}
 	}
 
@@ -503,4 +501,19 @@ func (p *PromptHandler) createModelMessageChatCallOpenRouterUpdateSessionMetadat
 	updateSessionUpdatedAtChannel := make(chan int)
 	go p.dbService.UpdateChatSessionUpdatedAt(userId, clientSignal.SessionId, updateSessionUpdatedAtChannel)
 	<-updateSessionUpdatedAtChannel
+}
+
+func (p *PromptHandler) handleOpenRouterErrorMessage(errorMsgFromOpenRouter string, userSession chan models.LongSSEData) {
+	switch {
+	case errorMsgFromOpenRouter != "" && strings.Contains(strings.ToLower(strings.TrimSpace(errorMsgFromOpenRouter)), "prompt injection"):
+		userSession <- models.LongSSEData{
+			Content: "Blocked by provider's safety filter. Try regenerating from an earlier message, or start a new session.",
+			IsError: true,
+		}
+	default:
+		userSession <- models.LongSSEData{
+			Content: "Unable to get response from AI. Please try again, or switch to a different model.",
+			IsError: true,
+		}
+	}
 }
