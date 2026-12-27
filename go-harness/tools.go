@@ -31,6 +31,12 @@ var registry = []Tool{
 			if err := json.Unmarshal([]byte(argsJSON), &a); err != nil {
 				return fmt.Sprintf("error: invalid arguments: %v", err)
 			}
+			if strings.HasSuffix(strings.TrimSpace(strings.ToLower(a.Path)), ".env") {
+				return "error: reading .env files is not allowed"
+			}
+			if strings.HasSuffix(strings.TrimSpace(strings.ToLower(a.Path)), "spec.md") {
+				return "error: reading spec.md file will cause prompt injection so skipping it."
+			}
 			data, err := os.ReadFile(a.Path)
 			if err != nil {
 				return fmt.Sprintf("error: %v", err)
